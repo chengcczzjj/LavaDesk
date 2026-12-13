@@ -11,7 +11,7 @@ import {
 } from '../src/shared/canvas-hit-test.ts'
 
 test('renderer hit regions are validated before they route native input', () => {
-  const region = { id: 'card-1', type: 'generated-widget', x: 10, y: 20, width: 220, height: 190, stackOrder: 3 }
+  const region = { id: 'card-1', type: 'desktop-icons-box', x: 10, y: 20, width: 220, height: 190, stackOrder: 3 }
   assert.deepEqual(sanitizeCanvasHitRegions([region]), [region])
   // Empty rectangles are skipped, malformed payloads are rejected as a whole.
   assert.deepEqual(sanitizeCanvasHitRegions([{ ...region, width: 0 }]), [])
@@ -77,8 +77,8 @@ test('desktop layer contracts: covered widgets, DOM hit regions and quiet z-orde
 
   // Native hit testing uses what the renderer painted, and ignores widgets another window covers.
   assert.match(canvasWindow, /findInteractiveWidgetAtPoint\(cursor, displayBounds, getCanvasHitCandidates\(displayBounds\)\)/)
-  // Until the renderer reports, stored display-local widgets are projected into canvas space.
-  assert.match(canvasWindow, /return rendererHitRegions \?\? materializeWidgetsForCanvas\(/)
+  // Until the renderer reports, stored display-local widgets are projected into canvas space and cached.
+  assert.match(canvasWindow, /if \(rendererHitRegions\) return rendererHitRegions[\s\S]*materializeWidgetsForCanvas\(/)
   assert.match(widgetIpc, /IPC\.CANVAS_SET_HIT_REGIONS[\s\S]*sanitizeCanvasHitRegions\(regions\)[\s\S]*setCanvasHitRegions\(_e\.sender\.id, sanitized\)/)
   assert.match(canvasWindow, /cursorCovered: cursorSurfaceCovered/)
   assert.match(canvasWindow, /const covered = !rendererPointerActive && isCoveredCursorSurface\(widgetSurface\)/)

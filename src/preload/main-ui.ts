@@ -1,9 +1,32 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc-channels'
-import type { CompanionSettings, CompanionSettingsSnapshot } from '@shared/companion-settings'
 import type { FlowWallDownload, FlowWallViewState } from '@shared/flowwall'
-import { createChatStreamApi } from './chat-stream'
-import type { WallpaperApplyTarget, WallpaperItem, WallpaperSettings, WallpaperResourceCatalog, WallpaperResourceProgress, WallpaperResourceActionResult, WallpaperOwnerStatus, WallpaperOwnerConfigInput, WallpaperPublishInput, WallpaperPublishProgress, WallpaperPublishResult, WallpaperDisplayMode, WallpaperDisplaySettings, WidgetInstance, NewsItem, StockItem, StockSymbol, WeatherSnapshot, ApiEndpointMeta, ChatConversation, ChatMemory, ModelProfile, ConversationMode, ChatProject, AgentRun, AgentApproval, AgentApprovalDecision, AgentArtifact, AgentFileChange, AgentFileChangeReviewState, AgentAutomation, AgentAutomationResult, AgentAutomationScheduleType, AgentAutomationStatus, WorkspacePermissionProfile, AppUpdateStatus, LaunchAtLoginStatus, LavaNotesCommand, LavaNotesStatus } from '@shared/types'
+import type {
+  WallpaperApplyTarget,
+  WallpaperItem,
+  WallpaperSettings,
+  WallpaperResourceCatalog,
+  WallpaperResourceProgress,
+  WallpaperResourceActionResult,
+  WallpaperOwnerStatus,
+  WallpaperOwnerConfigInput,
+  WallpaperPublishInput,
+  WallpaperPublishProgress,
+  WallpaperPublishResult,
+  WallpaperDisplayMode,
+  WallpaperDisplaySettings,
+  WidgetInstance,
+  GlassMaterial,
+  NewsItem,
+  StockItem,
+  StockSymbol,
+  WeatherSnapshot,
+  ApiEndpointMeta,
+  AppUpdateStatus,
+  LaunchAtLoginStatus,
+  LavaNotesCommand,
+  LavaNotesStatus,
+} from '@shared/types'
 
 const api = {
   app: {
@@ -20,24 +43,9 @@ const api = {
       ipcRenderer.on(IPC.APP_UPDATE_STATE_CHANGED, handler)
       return () => ipcRenderer.off(IPC.APP_UPDATE_STATE_CHANGED, handler)
     },
-    getLocationSettings: (): Promise<{ preciseLocationEnabled: boolean }> => ipcRenderer.invoke(IPC.APP_GET_LOCATION_SETTINGS),
-    setPreciseLocationEnabled: (enabled: boolean): Promise<{ ok: boolean; settings: { preciseLocationEnabled: boolean }; error?: string }> =>
-      ipcRenderer.invoke(IPC.APP_SET_PRECISE_LOCATION_ENABLED, enabled),
-    requestPreciseLocationAuthorization: (): Promise<{ ok: boolean; settings: { preciseLocationEnabled: boolean }; location?: { displayName: string; accuracyMeters?: number }; error?: string }> =>
-      ipcRenderer.invoke(IPC.APP_REQUEST_PRECISE_LOCATION_AUTHORIZATION),
-    validatePreciseLocation: (): Promise<{ ok: boolean; settings: { preciseLocationEnabled: boolean }; location?: { displayName: string; accuracyMeters?: number }; error?: string }> =>
-      ipcRenderer.invoke(IPC.APP_VALIDATE_PRECISE_LOCATION),
-    openLocationSettings: (): Promise<boolean> => ipcRenderer.invoke(IPC.APP_OPEN_LOCATION_SETTINGS),
     quit: (): void => ipcRenderer.send(IPC.APP_QUIT),
-    getCompanionSettings: (): Promise<CompanionSettingsSnapshot> =>
-      ipcRenderer.invoke(IPC.COMPANION_GET_SETTINGS),
-    setCompanionSettings: (patch: Partial<CompanionSettings>): Promise<CompanionSettingsSnapshot> =>
-      ipcRenderer.invoke(IPC.COMPANION_SET_SETTINGS, patch),
-    revokeActionGrant: (key: string): Promise<CompanionSettingsSnapshot> =>
-      ipcRenderer.invoke(IPC.COMPANION_REVOKE_ACTION_GRANT, key),
-    toggleQuickChat: (): void => ipcRenderer.send(IPC.QUICK_CHAT_TOGGLE),
-    onNavigate: (cb: (target: { activity: string; subPage?: string; conversationId?: string }) => void): (() => void) => {
-      const handler = (_event: Electron.IpcRendererEvent, target: { activity: string; subPage?: string; conversationId?: string }) => cb(target)
+    onNavigate: (cb: (target: { activity: string; subPage?: string }) => void): (() => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, target: { activity: string; subPage?: string }) => cb(target)
       ipcRenderer.on(IPC.APP_NAVIGATE, handler)
       return () => ipcRenderer.off(IPC.APP_NAVIGATE, handler)
     },
@@ -159,6 +167,15 @@ const api = {
     saveConfig: (): Promise<boolean> => ipcRenderer.invoke(IPC.WIDGET_CONFIG_SAVE),
     loadConfig: (wallpaperId: string): Promise<boolean> =>
       ipcRenderer.invoke(IPC.WIDGET_CONFIG_LOAD, wallpaperId),
+    getGlassMaterial: (): Promise<GlassMaterial> =>
+      ipcRenderer.invoke(IPC.WIDGET_GET_GLASS_MATERIAL),
+    setGlassMaterial: (material: GlassMaterial): Promise<GlassMaterial> =>
+      ipcRenderer.invoke(IPC.WIDGET_SET_GLASS_MATERIAL, material),
+    onGlassMaterialChanged: (cb: (material: GlassMaterial) => void): (() => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, material: GlassMaterial) => cb(material)
+      ipcRenderer.on(IPC.WIDGET_GLASS_MATERIAL_CHANGED, handler)
+      return () => ipcRenderer.off(IPC.WIDGET_GLASS_MATERIAL_CHANGED, handler)
+    },
   },
   data: {
     fetchNews: (source: string, maxItems: number): Promise<NewsItem[]> =>
@@ -169,100 +186,6 @@ const api = {
       ipcRenderer.invoke(IPC.DATA_FETCH_WEATHER, options),
     getApiRegistry: (): Promise<ApiEndpointMeta[]> =>
       ipcRenderer.invoke(IPC.DATA_GET_API_REGISTRY),
-  },
-  chat: {
-    ...createChatStreamApi(),
-    clearDesktopScenePreview: (): Promise<boolean> => ipcRenderer.invoke(IPC.CHAT_DESKTOP_SCENE_CLEAR_PREVIEW),
-    newConversation: (mode?: ConversationMode): Promise<ChatConversation> =>
-      ipcRenderer.invoke(IPC.CHAT_NEW_CONVERSATION, mode),
-    listConversations: (): Promise<ChatConversation[]> =>
-      ipcRenderer.invoke(IPC.CHAT_LIST_CONVERSATIONS),
-    deleteConversation: (id: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_DELETE_CONVERSATION, id),
-    renameConversation: (id: string, title: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_RENAME_CONVERSATION, id, title),
-    archiveConversation: (id: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_ARCHIVE_CONVERSATION, id),
-    unarchiveConversation: (id: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_UNARCHIVE_CONVERSATION, id),
-    moveConversation: (id: string, projectId: string | null): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_MOVE_CONVERSATION, id, projectId),
-    exportConversation: (id: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_EXPORT_CONVERSATION, id),
-    listProfiles: (): Promise<ModelProfile[]> =>
-      ipcRenderer.invoke(IPC.CHAT_LIST_PROFILES),
-    getActiveProfile: (): Promise<ModelProfile | null> =>
-      ipcRenderer.invoke(IPC.CHAT_GET_ACTIVE_PROFILE),
-    upsertProfile: (profile: ModelProfile): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_UPSERT_PROFILE, profile),
-    deleteProfile: (id: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_DELETE_PROFILE, id),
-    setActiveProfile: (id: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_SET_ACTIVE_PROFILE, id),
-    testProfile: (profile: ModelProfile): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC.CHAT_TEST_PROFILE, profile),
-    listModels: (profile: ModelProfile): Promise<{ models: string[]; error?: string }> =>
-      ipcRenderer.invoke(IPC.CHAT_LIST_MODELS, profile),
-    savePersona: (persona: { name: string; prompt: string; avatar?: string }): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.CHAT_SAVE_PERSONA, persona),
-    getPersona: (): Promise<{ name: string; prompt: string; avatar?: string }> =>
-      ipcRenderer.invoke(IPC.CHAT_GET_PERSONA),
-    listMemories: (): Promise<ChatMemory[]> =>
-      ipcRenderer.invoke(IPC.CHAT_LIST_MEMORIES),
-    listAgentRuns: (threadId: string): Promise<AgentRun[]> =>
-      ipcRenderer.invoke(IPC.AGENT_RUN_LIST_BY_THREAD, threadId),
-    getAgentRun: (id: string): Promise<AgentRun | null> =>
-      ipcRenderer.invoke(IPC.AGENT_RUN_GET, id),
-    listApprovals: (runId: string): Promise<AgentApproval[]> =>
-      ipcRenderer.invoke(IPC.AGENT_APPROVAL_LIST_BY_RUN, runId),
-    resolveApproval: (id: string, decision: AgentApprovalDecision): Promise<AgentApproval | null> =>
-      ipcRenderer.invoke(IPC.AGENT_APPROVAL_RESOLVE, id, decision),
-    listFileChanges: (runId: string): Promise<AgentFileChange[]> =>
-      ipcRenderer.invoke(IPC.AGENT_FILE_CHANGE_LIST_BY_RUN, runId),
-    setFileChangeReviewState: (id: string, reviewState: AgentFileChangeReviewState): Promise<AgentFileChange | null> =>
-      ipcRenderer.invoke(IPC.AGENT_FILE_CHANGE_SET_REVIEW_STATE, id, reviewState),
-    restoreFileChange: (id: string): Promise<{ ok: boolean; restored?: string[]; skipped?: string[]; error?: string }> =>
-      ipcRenderer.invoke(IPC.AGENT_FILE_CHANGE_RESTORE, id),
-    openFileChange: (id: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC.AGENT_FILE_CHANGE_OPEN, id),
-    showFileChangeInFolder: (id: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC.AGENT_FILE_CHANGE_SHOW_IN_FOLDER, id),
-    listArtifacts: (runId: string): Promise<AgentArtifact[]> =>
-      ipcRenderer.invoke(IPC.AGENT_ARTIFACT_LIST_BY_RUN, runId),
-    openArtifact: (id: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC.AGENT_ARTIFACT_OPEN, id),
-    showArtifactInFolder: (id: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC.AGENT_ARTIFACT_SHOW_IN_FOLDER, id),
-    copyArtifactPath: (id: string): Promise<{ ok: boolean; path?: string; error?: string }> =>
-      ipcRenderer.invoke(IPC.AGENT_ARTIFACT_COPY_PATH, id),
-    listAutomations: (): Promise<AgentAutomation[]> =>
-      ipcRenderer.invoke(IPC.AGENT_AUTOMATION_LIST),
-    createAutomation: (data: { name: string; prompt: string; workspaceId?: string | null; conversationId?: string | null; scheduleType?: AgentAutomationScheduleType; intervalMinutes?: number | null; timeOfDay?: string | null }): Promise<AgentAutomation> =>
-      ipcRenderer.invoke(IPC.AGENT_AUTOMATION_CREATE, data),
-    updateAutomation: (id: string, data: { name?: string; prompt?: string; workspaceId?: string | null; conversationId?: string | null; scheduleType?: AgentAutomationScheduleType; intervalMinutes?: number | null; timeOfDay?: string | null; status?: AgentAutomationStatus }): Promise<AgentAutomation | null> =>
-      ipcRenderer.invoke(IPC.AGENT_AUTOMATION_UPDATE, id, data),
-    deleteAutomation: (id: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.AGENT_AUTOMATION_DELETE, id),
-    runAutomationNow: (id: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC.AGENT_AUTOMATION_RUN_NOW, id),
-    listAutomationResults: (automationId?: string): Promise<AgentAutomationResult[]> =>
-      ipcRenderer.invoke(IPC.AGENT_AUTOMATION_RESULT_LIST, automationId),
-  },
-  project: {
-    create: (data: { name: string; path?: string; icon?: string; color?: string }): Promise<ChatProject> =>
-      ipcRenderer.invoke(IPC.PROJECT_CREATE, data),
-    list: (): Promise<ChatProject[]> =>
-      ipcRenderer.invoke(IPC.PROJECT_LIST),
-    get: (id: string): Promise<ChatProject | null> =>
-      ipcRenderer.invoke(IPC.PROJECT_GET, id),
-    update: (id: string, data: { name?: string; path?: string; icon?: string; color?: string; permissionProfile?: WorkspacePermissionProfile }): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.PROJECT_UPDATE, id, data),
-    delete: (id: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.PROJECT_DELETE, id),
-    pickFolder: (): Promise<string | null> =>
-      ipcRenderer.invoke(IPC.PROJECT_PICK_FOLDER),
-    openFolder: (id: string): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC.PROJECT_OPEN_FOLDER, id),
   },
 }
 

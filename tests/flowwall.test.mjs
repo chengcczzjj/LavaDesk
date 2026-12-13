@@ -162,7 +162,7 @@ function serviceHarness(t, { library = [], listDelay } = {}) {
         sanitizeUserDataSegment: (value, fallback) => value || fallback,
       },
       '../ipc/wallpaperIpc': {
-        listWallpapersForTool: async () => {
+        listAllWallpapers: async () => {
           if (listDelay) await listDelay()
           return library
         },

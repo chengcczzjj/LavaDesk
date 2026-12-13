@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, FolderOpen, Loader2, MessageCircle, Monitor, Scissors, Settings, StickyNote, X } from 'lucide-react'
+import { Check, FolderOpen, Loader2, Monitor, Scissors, Settings, StickyNote, Trash2, X } from 'lucide-react'
 import { FrostedGlassBackground } from '../FrostedGlassBackground'
 import './quick-tools.css'
 
@@ -16,15 +16,12 @@ interface QuickTool {
 
 const TOOLS: QuickTool[] = [
   {
-    id: 'chat',
-    label: '快聊',
-    hint: '唤出桌面快捷对话',
-    icon: <MessageCircle size={18} />,
+    id: 'recycle-bin',
+    label: '回收站',
+    hint: '打开系统回收站',
+    icon: <Trash2 size={18} />,
     tint: '#6366f1',
-    run: () => {
-      window.canvasBridge.toggleQuickChat()
-      return true
-    },
+    run: () => window.canvasBridge.openRecycleBin(),
   },
   {
     id: 'snip',

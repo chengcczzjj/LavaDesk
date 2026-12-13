@@ -60,34 +60,29 @@
 - 代码：[widget-order.ts](../../src/shared/widget-order.ts)、[widgetIpc.ts](../../src/main/ipc/widgetIpc.ts)。测试：[shared-contracts.test.mjs](../../tests/shared-contracts.test.mjs)。
 - 来源：2026-04-26 视觉尺寸、08-16 便利贴重做、08-30 显式层级、10-07 便签拆分。
 
-## L07 毛玻璃优化：不以降画质掩盖管线开销
+## L07 毛玻璃与液态玻璃管线：逐屏采样、静态壁纸停表与边缘光学折射
 
-- 适用：壁纸抽帧、模糊、常驻 CPU 和 React 重渲染。
-- 根因：透明窗口 `backdrop-filter` 不能代替另一个壁纸窗口的像素采样；将每帧图像作为 React 状态广播会扩大渲染开销。复用 Canvas 时不清理会残留透明边缘。
-- 当前约束：逐显示器传输帧和边界，失活 watchdog 与主进程 capture 兜底保留；复用离屏 Canvas 前清理，帧更新避免带动无关组件提交。
-- 代码：[wallpaperFrameStore.ts](../../src/renderer/canvas/wallpaperFrameStore.ts)、[FrostedGlassBackground.tsx](../../src/renderer/widgets/FrostedGlassBackground.tsx)、[Wallpaper.tsx](../../src/renderer/wallpaper/Wallpaper.tsx)。测试：[release-contracts.test.mjs](../../tests/release-contracts.test.mjs)、[wallpaper-display.test.mjs](../../tests/wallpaper-display.test.mjs)。
-- 验证：用户要求视觉不变时保留分辨率、频率、质量、模糊和裁切，做等价图像对比；轮询优化同时检查手势期响应。只报告实际测得的性能，不沿用旧数字。
-- 来源：2026-08-01 跨窗口采样、08-16 帧管线等价验证、08-30 自适应轮询、09-04 逐屏帧。
+- 适用：壁纸抽帧、模糊、液态玻璃曲面折射、常驻 CPU/GPU 和 React 重渲染。
+- 根因：透明窗口 `backdrop-filter` 不能代替另一个壁纸窗口的像素采样；将每帧图像作为 React 状态广播会扩大渲染开销；静态图片壁纸在渲染端 1.5s 停表后若主进程 watchdog 仍判定“断帧”，会导致主进程 `capturePage` 永久 4fps 抽帧泄漏。
+- 当前约束：逐显示器传输帧和边界，复用离屏 Canvas 前清理，帧更新直接更新 `<img>` DOM 而不触发 React 提交；静态 `image` 壁纸交付有效帧后主进程 `captureTimer` 立即停表，动态 `video`/`web` 壁纸保留 watchdog 兜底。液态玻璃通过单例 SVG `<feDisplacementMap>`（程序化 256×256 斯涅尔凸透镜边缘法线贴图）+ 12px 溢出采样视口 + 菲涅尔对角棱镜高光实现，不新增额外帧捕获通道。
+- 代码：[wallpaperFrameStore.ts](../../src/renderer/canvas/wallpaperFrameStore.ts)、[FrostedGlassBackground.tsx](../../src/renderer/widgets/FrostedGlassBackground.tsx)、[LiquidGlassFilter.tsx](../../src/renderer/widgets/LiquidGlassFilter.tsx)、[wallpaperIpc.ts](../../src/main/ipc/wallpaperIpc.ts)。测试：[release-contracts.test.mjs](../../tests/release-contracts.test.mjs)、[desktop-ipc-regressions.test.mjs](../../tests/desktop-ipc-regressions.test.mjs)。
+- 验证：用户要求经典毛玻璃视觉不变时保留分辨率、频率、质量、模糊和裁切；液态玻璃重点检查圆角边缘对动态壁纸的折射偏移与文字可读性。
+- 来源：2026-08-01 跨窗口采样、08-16 帧管线等价验证、09-04 逐屏帧、12-13 静态壁纸停表与液态玻璃折射材质。
 
-## L08 桌面图标：文件安全、Shell 语义与动画连续性
+## L08 桌面图标与 Dock：文件安全、Shell 语义、槽位中心缓存与按需悬停
 
-- 适用：导入/恢复快捷方式、单实例应用唤醒、Dock 点击反馈。
-- 根因：Shell 虚拟项没有真实路径；copy/delete 兜底可能丢源文件。直接启动快捷方式 target 不等于双击原快捷方式；启动器或 1px 内部窗不等于应用主窗口。
-- 当前约束：跳过无路径虚拟项，导入用安全 rename；2026-09-05 改为移动前先校验并持久化恢复记录（见 L13），避免先移动后发现写入超限。优先 Windows Shell 打开原快捷方式。窗口唤醒验证可见性、尺寸和应用家族，不仅匹配进程名。
+- 适用：导入/恢复快捷方式、单实例应用唤醒、Dock 悬停放大与点击反馈、图标收纳袋渲染优化。
+- 根因：Shell 虚拟项没有真实路径；直接启动快捷方式 target 不等于双击原快捷方式；Dock 每个图标在 `useTransform(mouseX)` 内逐帧调用 `getBoundingClientRect()` 会在动画期间引发高频同步强制回流；收纳袋默认显示文字标签时若每次光标经过图标都更新父级悬停状态，会导致全量图标按钮无效重渲染。
+- 当前约束：跳过无路径虚拟项，移动前先校验并持久化恢复记录（见 L13），优先 Windows Shell 打开原快捷方式；窗口唤醒验证可见性、尺寸和应用家族。Dock 在 `useLayoutEffect` 与 `onMouseEnter` 批量测量 `[data-dock-slot]` 槽位中心 X 坐标缓存在 `Map` 中，`mousemove` 期间零 DOM 布局读取；收纳袋仅在 `storageHideLabels === true` 时订阅悬停项，图标子组件全部 `React.memo` 隔离并使用 `decoding="async"`，禁用 `inset 0 0 0 999px` 巨型内阴影。
 - 动画层分离但悬停缩放保持连续，扩散副本从点击瞬间的实际尺寸开始；“回到桌面”不播放启动动画。
 - 代码：[desktopIconIpc.ts](../../src/main/ipc/desktopIconIpc.ts)、[foregroundAppWindow.ts](../../src/main/windows/foregroundAppWindow.ts)、[DesktopIcons.tsx](../../src/renderer/widgets/DesktopIcons/DesktopIcons.tsx)。测试：[shared-contracts.test.mjs](../../tests/shared-contracts.test.mjs)、[release-contracts.test.mjs](../../tests/release-contracts.test.mjs)。
-- 验证：同名目标冲突、导入失败回滚、Shell 虚拟项、已运行应用唤醒；文件操作还需真实环境验证。
-- 替代关系：2026-05-05/06 的安全导入经验仍有效；08-16 18:23 的点击归一基础倍率被 18:37 连续缩放修复替代，更早的等待弹跳不再是当前方案。
+- 替代关系：2026-05-05/06 的安全导入与 08-16 的连续缩放仍有效；2026-12-13 用槽位中心批量缓存替代 `mousemove` 逐帧 `getBoundingClientRect()`。
 
-## L09 AI 过程与记忆：真实结果、权限和产品定位分开
+## L09 AI 过程与记忆（已于 2026-12-13 随 AI 模块退役归档）
 
-- 适用：上下文、人设、工具过程、长期记忆、审批和任务终态。
-- 根因：文本与工具事件粗略合并会乱序/丢记录；兼容适配会丢 DeepSeek thinking 续聊所需字段；旧失败兜底可能覆盖已交付结果。
-- 当前约束：文本与工具按 `textOffset` 还原时间线；DeepSeek 专用链路保留 `reasoning_content`。等待审批、取消、失败不能归一为完成，工具结果成功也不等于产物已经验收。
-- 上下文有预算，普通召回遵守 scene/scope/sensitivity 过滤；应用用户记忆与工程日志不互相灌入。不能因为“轻量体验、减少确认”就删除文件/命令的权限、审批或 checkpoint 校验。
-- 代码：[contextPacker.ts](../../src/main/memory/routing/contextPacker.ts)、[retrievalRouter.ts](../../src/main/memory/routing/retrievalRouter.ts)、[privacyGate.ts](../../src/main/memory/security/privacyGate.ts)、[deepseekToolChat.ts](../../src/main/memory/models/deepseekToolChat.ts)、[chatService.ts](../../src/main/memory/chat/chatService.ts)。测试：[shared-contracts.test.mjs](../../tests/shared-contracts.test.mjs) 覆盖审批作用域、终态及模型别名等契约，并非完整记忆/流式对话 E2E。
-- 验证：失败后成功交付、审批等待/取消、空召回、跨项目/私密场景隔离与长会话预算；不要把提示词声明当成后端强制保证。
-- 来源：2026-05-04/15 Agent 过程、05-25/26 伴侣优先方向及 08-01 架构升级。
+- 适用：历史 AI 上下文、人设、工具过程、SQLite 长期记忆与审批记录追溯。
+- 替代关系：2026-12-13 起应用收敛为纯动态壁纸与桌面组件软件，原 `src/main/memory/*`（`contextPacker.ts`、`retrievalRouter.ts`、`privacyGate.ts`、`deepseekToolChat.ts`、`chatService.ts`）与 SQLite 依赖已整体移除。本条仅保留历史设计结论（文本与工具按 `textOffset` 还原、等待审批/失败不归一为完成、用户记忆与工程日志隔离）供历史日志追溯。
+- 来源：2026-05-04/15 Agent 过程、05-25/26 伴侣优先方向、08-01 架构升级、12-13 模块退役。
 
 ## L10 下载与发布：UI 门禁不是授权，ZIP 不是可信目录
 
@@ -135,24 +130,20 @@
 - 代码：[protocols.ts](../../src/main/protocols.ts)。测试：[wallpaper-security.test.mjs](../../tests/wallpaper-security.test.mjs)、[wallpaper-sandbox.cjs](../../tests/electron/wallpaper-sandbox.cjs)；后者在实际 Electron/Chromium 中验证隔离，不仅匹配 CSP 字符串。
 - 来源：2026-09-05 网页壁纸安全修复；第三方壁纸若依赖被禁能力应报告兼容性问题，不回退整目录授权或关闭沙箱。
 
-## L15 伴侣桌面控制：能力可见、确认和撤回都写在代码里
+## L15 伴侣桌面控制（已于 2026-12-13 随 AI 与快捷对话退役归档）
 
-- 适用：聊天智能体的工具暴露、桌面写操作、需要用户同意的动作、回执与撤回、系统提示结构。
-- 根因：按中文正则逐轮裁剪工具，换个说法模型就“看不到”该用的工具，只能口头答应；工具结果只回放文字，下一轮不知道刚改了什么；删除 Dock 的 `confirmed=true` 由模型自己填；旧工具返回 `success:false` 而判定只认 `ok:false`，失败被显示成“已处理”；同一轮里写操作之后仍命中缓存的只读结果；天气工具描述在提交时被编码成问号，模型读到的是乱码。
-- 当前做法：桌面类工具常驻并按清单顺序发送，重工具（文件/命令/编排草案/附件）仍按工作区、意图或附件门控；系统提示固定前缀在前，时间、记忆、【桌面现状】、【最近的桌面操作】在尾部。确认由策略在工具包装层挂起并由界面回答，模型参数不能绕过；后台运行没有确认通道即视为未同意。带 `journal` 的工具串行快照前后状态，按组件 id 差异撤回；删除图标类组件不可自动撤回。写操作清空本轮只读缓存；结果口径统一由 `tool-result.ts` 判断。
-- 边界：日志只在内存保存；撤回在壁纸被换过或组件属于另一张壁纸时拒绝，而不是覆盖用户之后的改动。`SendInput`、开始菜单索引和热键只能在 Windows 实机验收。
-- 代码：[toolRouter.ts](../../src/main/memory/tools/toolRouter.ts)、[toolExecution.ts](../../src/main/memory/chat/toolExecution.ts)、[actionPolicy.ts](../../src/main/memory/desktop/actionPolicy.ts)、[desktopState.ts](../../src/main/memory/desktop/desktopState.ts)、[agent-actions.ts](../../src/shared/agent-actions.ts)。测试：[companion-agent.test.mjs](../../tests/companion-agent.test.mjs)（含 87 句中文指令可达性评测）、[quick-chat.cjs](../../tests/electron/quick-chat.cjs)；真实模型正确率用 `npm.cmd run eval:companion` 测量。
-- 来源：2026-09-26 伴侣智能体桌面控制迭代；设计见 [伴侣智能体桌面控制设计](../../doc/伴侣智能体桌面控制设计.md)。L09 的“工具调用不回放为消息”约束不变，改为注入确定性的操作摘要。
-- 补充（2026-09-27）：粘贴/拖入的附件只以字节交给主进程另存副本（图片校验文件头），渲染层不传、也拿不到路径；按路径授权只来自原生选择器。回执状态以操作日志为准（`ActionJournal.status`），重启后显示过期而不是给出必然失败的撤回按钮。测试：[companion-ux.test.mjs](../../tests/companion-ux.test.mjs)。
+- 适用：历史伴侣桌面控制、确认卡、回执撤回与 `quick-chat` 窗口记录追溯。
+- 替代关系：2026-12-13 起伴侣桌面控制模块（原 `toolRouter.ts`、`toolExecution.ts`、`actionPolicy.ts`、`desktopState.ts`、`agent-actions.ts`、`quick-chat` 窗口及相关评测脚本）已整体移除。历史设计见 [伴侣智能体桌面控制设计](../../doc/伴侣智能体桌面控制设计.md)。
+- 来源：2026-09-26/27 伴侣智能体桌面控制迭代、2026-12-13 模块退役。
 
 ## L16 可点击的桌面组件不能留在“被动组件”名单
 
-- 适用：给画布组件新增点击、按钮或悬停交互（桌宠、快捷工具等），或调整 `PASSIVE_WIDGET_TYPES`。
+- 适用：给画布组件新增点击、按钮或悬停交互（快捷工具、白噪音、图标收纳等），或调整 `PASSIVE_WIDGET_TYPES`。
 - 根因：被动名单决定 Windows 下光标经过组件时画布是否取消鼠标穿透。名单内的组件在实机上点击会直接落到桌面/后方窗口；Linux 容器和 Playwright 不走原生命中，点击照常生效，所以测试全绿也发现不了。
 - 当前约束：只有纯展示组件（时钟、天气、新闻、日历、系统监控等）留在名单；有点击动作的组件必须移出，并在 [shared-contracts.test.mjs](../../tests/shared-contracts.test.mjs) 断言。交互组件在非编辑态不走长按拖动（交互优先），移动用编辑模式。
 - 代码：[canvas-hit-test.ts](../../src/shared/canvas-hit-test.ts)、[Canvas.tsx](../../src/renderer/canvas/Canvas.tsx)（`data-widget-interactive`）、[canvasWindow.ts](../../src/main/windows/canvasWindow.ts)。
-- 验证：Windows 实机点击桌宠/快捷工具并确认未触发桌面；与 L04/L05 的遮挡与前台归属判断一起观察，不以提升窗口层级代替。
-- 来源：2026-08-24 快捷工具与桌宠因当时只是占位被列为被动；2026-09-26 桌宠加入“点我聊天”时遗漏，09-27 快捷工具接入真实动作时发现并修正。
+- 验证：Windows 实机点击快捷工具等交互组件并确认未触发桌面；与 L04/L05 的遮挡与前台归属判断一起观察，不以提升窗口层级代替。
+- 来源：2026-08-24 初始被动名单、09-27 快捷工具移出被动名单。
 
 ## L17 内嵌第三方站点与下载：隔离分区、按内容信任、等判重答案
 
@@ -166,8 +157,15 @@
 ## L18 改名与退役：先保证旧数据能读，再迁移
 
 - 适用：改产品名/appId/数据目录、删除组件类型、更换数据文件名。
-- 根因：Electron 的 userData 目录取自 `productName`（无则 `name`），改名即换目录；`storedWidgetSchema` 用组件类型枚举校验，直接从枚举删掉 `todo-board` 会让所有含旧便利贴的配置被判为“格式异常”而拒绝加载。electron-store、记忆库和 Chromium 一旦打开新目录就会写入默认文件，迁移必须在它们之前完成。
-- 当前做法：退役类型列在 `RETIRED_WIDGET_TYPES`，读取仍接受，加载时先按命名空间备份到 `legacy-sticky-notes/` 再过滤，新增时拒绝。迁移模块是主进程第一个 import：仅安装版运行，先关闭旧进程，再整目录复制到暂存目录（跳过 Chromium 缓存与锁文件）、按映射改文件名、改写 JSON 中指向旧目录的绝对路径，最后逐项移入新目录并写 `.lavadesk-migration.json`。新目录已有 LavaDesk 自己的数据时不覆盖；旧目录原样保留。
-- 代码：[widget-data.ts](../../src/shared/widget-data.ts)、[legacyUserDataCore.ts](../../src/main/runtime/legacyUserDataCore.ts)、[legacyDataMigration.ts](../../src/main/runtime/legacyDataMigration.ts)。测试：[legacy-migration.test.mjs](../../tests/legacy-migration.test.mjs)、[desktop-ipc-regressions.test.mjs](../../tests/desktop-ipc-regressions.test.mjs)。
-- 验证：2026-10-07 容器内用 Linux 打包版对伪造旧目录实测复制、改名、路径改写和标记；Windows 下关闭旧进程、取消旧开机启动、卸载旧版需实机验收。SQLite 内若存有旧目录绝对路径不会被改写，旧目录保留期间仍可访问。
-- 来源：2026-10-07 LingyueDesk → LavaDesk 改名与便签拆分。
+- 根因：Electron 的 userData 目录取自 `productName`（无则 `name`），改名即换目录；`storedWidgetSchema` 用组件类型枚举校验，直接从枚举删掉已退役组件类型（如 `todo-board`、`pet`、`generated-widget`）会让含旧组件的用户配置被判为“格式异常”而拒绝加载。
+- 当前做法：所有退役组件类型统一保留在 `RETIRED_WIDGET_TYPES`，读取仍接受，加载时过滤（`todo-board` 先按命名空间备份到 `legacy-sticky-notes/`），新增时拒绝。迁移模块是主进程第一个 import：仅安装版运行，先关闭旧进程，再整目录复制到暂存目录（跳过 Chromium 缓存与锁文件）、按映射改文件名、改写 JSON 中指向旧目录的绝对路径，最后逐项移入新目录并写 `.lavadesk-migration.json`。
+- 代码：[widget-data.ts](../../src/shared/widget-data.ts)、[legacyUserDataCore.ts](../../src/main/runtime/legacyUserDataCore.ts)、[legacyDataMigration.ts](../../src/main/runtime/legacyDataMigration.ts)。测试：[legacy-migration.test.mjs](../../tests/legacy-migration.test.mjs)、[shared-contracts.test.mjs](../../tests/shared-contracts.test.mjs)、[desktop-ipc-regressions.test.mjs](../../tests/desktop-ipc-regressions.test.mjs)。
+- 来源：2026-10-07 LingyueDesk → LavaDesk 改名与便签拆分；2026-12-13 `pet` 与 `generated-widget` 退役并入同一兼容过滤机制。
+
+## L19 高频桌面轮询与冷启动：禁止在 25–80ms 循环内同步读盘与全量原生枚举
+
+- 适用：主进程桌面命中检测、显示器布局查询、高频诊断日志、启动初始化编排。
+- 根因：`canvasWindow.ts` 每 25ms–80ms 执行 `refreshCanvasCursorHitTest()`；若其中直接调用 `electron-store` 的 `store.get()`（内部同步 `fs.readFileSync` + `JSON.parse`）与 Win32 `EnumDisplayMonitors`/`EnumDisplayDevicesW`，会产生每秒 12–40 次磁盘 I/O 与原生 FFI 调用。同时，每次全局鼠标点击无条件写 `dock-diagnostics.jsonl` 以及在桌面恢复前初始化自动更新/远程清单检查，都会拖慢冷启动并推高常驻 CPU。
+- 当前约束：[displayLayout.ts](../../src/main/windows/displayLayout.ts) 在内存缓存显示器描述符、持久化显示模式及渲染边界，仅在 `screen.on('display-*')` 或壁纸显示模式更新时失效；[canvasWindow.ts](../../src/main/windows/canvasWindow.ts) 缓存回退命中候选列表与 `Progman` 句柄，且在桌面被遮挡或无交互组件时跳过原生指针轮询；[diagnosticLog.ts](../../src/main/runtime/diagnosticLog.ts) 默认仅落盘关键生命周期与异常诊断，高频指针追踪需设置 `LAVADESK_DIAGNOSTICS=1`；[main/index.ts](../../src/main/index.ts) 并行授权资源根目录，并将自动更新与在线壁纸资源检查延迟至桌面恢复 3.5 秒后执行。
+- 代码：[displayLayout.ts](../../src/main/windows/displayLayout.ts)、[canvasWindow.ts](../../src/main/windows/canvasWindow.ts)、[diagnosticLog.ts](../../src/main/runtime/diagnosticLog.ts)、[main/index.ts](../../src/main/index.ts)。测试：[desktop-layer.test.mjs](../../tests/desktop-layer.test.mjs)、[release-contracts.test.mjs](../../tests/release-contracts.test.mjs)。
+- 来源：2026-12-13 全量性能审计与精简重构。

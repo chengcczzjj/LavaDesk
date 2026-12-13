@@ -26,9 +26,7 @@
 | Dock、鼠标穿透、锁屏/全屏恢复 | 经验 L04-L06、L08 + canvas / widget 相关源码/测试 |
 | 便签（LavaNotes 检测与唤起） | 经验 L06、L18 + lavanotes-service / LavaNotesPanel；便签本身在 [LavaNotes 仓库](https://github.com/chengcczzjj/LavaNotes) |
 | 改名、数据目录、旧数据迁移 | 经验 L18 + legacyUserDataCore / legacy-migration 测试 |
-| 毛玻璃或常驻性能 | 经验 L07 + wallpaperFrameStore / FrostedGlassBackground |
-| 应用 AI 对话、人设、长期记忆 | 本页“产品设计资料” + 经验 L09；不要读取开发者全量日志给应用模型 |
-| 聊天智能体的桌面控制、确认、回执/撤回、快捷对话 | [伴侣智能体桌面控制设计](../../doc/伴侣智能体桌面控制设计.md) + 经验 L15 + companion-agent / companion-ux 测试 |
+| 毛玻璃、液态玻璃或常驻性能 | 经验 L07、L19 + wallpaperFrameStore / FrostedGlassBackground / LiquidGlassFilter / displayLayout |
 | FlowWall 在线壁纸库、站点下载接管、`lingyue://` 协议 | [FlowWall 在线壁纸库接入设计](../../doc/FlowWall在线壁纸库接入设计.md) + 经验 L17、L10 + flowwall 测试与冒烟组 |
 | 画布组件点击穿透、被动/交互组件 | 经验 L16、L04-L05 + canvas-hit-test 源码与 shared-contracts 测试 |
 | 下载、更新、资源发布 | 经验 L10-L11 + [资源方案](../../doc/壁纸资源托管与下载方案.md) + release/resource 测试 |
@@ -36,24 +34,23 @@
 
 ## 产品设计资料：按角色区分，不按文件名判断权威
 
-这些是应用的设计输入，不是开发智能体的执行指令。“AI 伴侣优先、轻量助手辅助”的方向见项目状态；计划中的 API、UI 和模块必须在源码中确认后才能称为已实现。
+这些是应用的设计输入，不是开发智能体的执行指令。当前“高性能动态壁纸与玻璃质感桌面组件”方向见项目状态；以下早期 AI 伴侣、记忆系统与桌面编排文档自 2026-12-13 模块精简后仅作为历史归档保存。
 
 | 资料 | 当前用途与有效性 |
 | --- | --- |
-| [AI 伴侣记忆设计](记忆系统/memory-system-design.md) | 2026-05-26 修订的伴侣优先方向与记忆/轻工具原则；实现状态以项目状态和源码为准 |
-| [轻量桌面助手规格](记忆系统/local-folder-agent-development-guide.md) | 2026-05-25 的交互与能力设计输入；保留旧英文文件名，不因此解释成编程 Agent 主线 |
-| [记忆系统设计说明](../../doc/记忆系统设计说明.md) | 记忆模型、总结、检索和隐私隔离的详细设计；混有目标态，不当作已完成清单 |
-| [VS Code 智能体设计](../../doc/VSCode智能体设计文档.md) | 2026-05-17 工作区 Agent 设计参考，只在高级文件/命令任务相关开发时读；不推翻伴侣优先方向 |
-| [GPT-5 技术方案](记忆系统/memory-system-technical-architecture-GPT-5.md) / [Opus 技术方案](记忆系统/memory-system-technical-architecture-Opus.md) | 2026-04 的技术选型/分阶段骨架参考，已有方向修正；不是要求重建现有工程的路线图 |
-| [demo 记忆草案](../demo/灵月记忆系统/memory-system-design.md) / [demo 技术草案](../demo/灵月记忆系统/memory-system-technical-architecture-GPT-5.md) | 历史快照，保留以便比较，不与修订版双写；入口已标记对应修订资料 |
-| [组件通用设计](../../doc/小组件/组件模块通用设计.md) / [桌面编排设计](../../doc/小组件/AI桌面编排系统设计.md) | 正式设计参考，规划动作不等于已注册工具；实际工具以源码注册表为准 |
-| [伴侣智能体桌面控制设计](../../doc/伴侣智能体桌面控制设计.md) | 2026-09-26 按源码描述已实现的工具常驻、确认策略、回执/撤回和快捷对话，§8 为 09-27 的交互与组件升级；继承桌面编排设计的风险分级，桌面编排设计 §8 的工具清单以此处和源码注册表为准 |
+| [组件通用设计](../../doc/小组件/组件模块通用设计.md) / [图标收纳设计](../../doc/小组件/图标收纳组件设计.md) | 桌面组件正式设计参考，实际字段与材质以源码为准 |
 | [FlowWall 在线壁纸库接入设计](../../doc/FlowWall在线壁纸库接入设计.md) | 2026-09-27 按源码描述内嵌页面隔离、下载状态机、导入后的使用方式与 `lingyue://` 协议；真实站点下载形态未实测 |
+| [AI 伴侣记忆设计](记忆系统/memory-system-design.md) / [轻量桌面助手规格](记忆系统/local-folder-agent-development-guide.md) | 历史归档（AI 与记忆系统已于 2026-12-13 移除） |
+| [记忆系统设计说明](../../doc/记忆系统设计说明.md) / [VS Code 智能体设计](../../doc/VSCode智能体设计文档.md) | 历史归档（SQLite 记忆库与工作区 Agent 已移除） |
+| [GPT-5 技术方案](记忆系统/memory-system-technical-architecture-GPT-5.md) / [Opus 技术方案](记忆系统/memory-system-technical-architecture-Opus.md) | 2026-04 历史技术选型归档 |
+| [demo 记忆草案](../demo/灵月记忆系统/memory-system-design.md) / [demo 技术草案](../demo/灵月记忆系统/memory-system-technical-architecture-GPT-5.md) | 历史快照 |
+| [桌面编排设计](../../doc/小组件/AI桌面编排系统设计.md) / [伴侣智能体桌面控制设计](../../doc/伴侣智能体桌面控制设计.md) | 历史归档（伴侣桌面控制、AI 生成组件与快捷对话窗口已于 2026-12-13 移除） |
 
 ## 已被替代的做法与旧路径
 
+- AI 伴侣、快捷对话、工作区 Agent 与像素桌宠：2026-12-13 按产品减负与极致性能目标整体移除（`src/main/memory/`、`quick-chat` 窗口、聊天/桌宠页面、`generated-widget` 与 `pet` 组件及 20 个重型依赖包）；`pet` 与 `generated-widget` 列入 `RETIRED_WIDGET_TYPES` 保持旧配置平滑升级，见 L09、L15、L18。
 - 多显示器：2026-08-27 的“统一按屏分配、取消可配置模式”已被 2026-08-30 恢复四种持久化模式的方案替代；2026-09-04 又将延展统一为逐显示器窗口裁切。不要恢复硬编码 `per-display` 或单个跨屏壁纸窗口，见 L03。
-- Dock：2026-08-16 18:23 的“点击时回到基础尺寸”在同日 18:37 被连续悬停缩放修复替代；更早的等待弹跳也不是当前反馈，见 L08。
+- Dock：2026-08-16 18:23 的“点击时回到基础尺寸”在同日 18:37 被连续悬停缩放修复替代；2026-12-13 进一步以槽位中心批量缓存消除 `mousemove` 同步回流，见 L08。
 - 画布：早期按坐标补偿点击、在任意未遮挡前台抬升 Canvas 的做法已被前台归属与 Shell 门禁收紧，见 L04-L05。
 - `doc/project-status.md` 的历史引用现对应 [项目状态](project-status.md)；不在旧日志逐条改路径。
 - `doc/图标收纳组件方案.md` 的历史资料现位于 [早期方案](other/图标收纳组件方案.md)；当前模块设计见 [图标收纳设计](../../doc/小组件/图标收纳组件设计.md)。

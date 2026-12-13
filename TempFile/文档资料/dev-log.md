@@ -5,6 +5,25 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-13] 架构精简去 AI/桌宠、主进程与 Dock 深度性能优化及动态壁纸液态玻璃
+
+**变更摘要**: 按用户要求剥离全部与动态壁纸及桌面组件无关的冗余功能（AI 聊天、快捷对话窗口、工作区 Agent、SQLite 记忆库、像素桌宠及 20 个重型依赖），系统性治理冷启动与主进程常驻轮询开销，深度优化 Dock 与图标收纳袋交互渲染，并为动态壁纸组件新增程序化曲面边缘折射的液态玻璃（Liquid Glass）材质。
+
+**涉及模块**:
+- 功能剥离与升级兼容：移除 `src/main/memory/`、`chatIpc`/`companionIpc`、`quick-chat` 第四渲染入口、聊天/桌宠页与 `Pet`/`GeneratedWidget` 组件；`src/shared/widget-data.ts` 将 `pet` 与 `generated-widget` 列入 `RETIRED_WIDGET_TYPES` 确保旧配置平滑过滤；天气改为轻量 `location-service.ts` 城市定位。
+- 主进程性能与启动：`src/main/index.ts` 并行授权资源目录并延迟 3.5s 启动自动更新与壁纸资源检查；`displayLayout.ts` 与 `canvasWindow.ts` 缓存显示器拓扑、显示模式及回退命中区域，消除 25–80ms 命中循环中的同步读盘与 Win32 枚举；`diagnosticLog.ts` 默认关闭高频指针落盘；`wallpaperIpc.ts` 在静态 `image` 壁纸交付帧后停止 4fps `capturePage` 轮询；`main-ui/App.tsx` 默认直达壁纸库并对二级页面 `React.lazy` 分包。
+- 液态玻璃与 Dock/收纳袋优化：新增 `LiquidGlassFilter.tsx`（256×256 斯涅尔凸透镜边缘折射贴图与双档 SVG `<feDisplacementMap>`）并升级 `FrostedGlassBackground.tsx`（12px 溢出折射采样 + 菲涅尔棱镜边缘高光），支持组件页全局切换及收纳袋/Dock 右键工具栏独立覆盖；`DesktopIcons.tsx` 批量缓存 Dock 槽位中心坐标（`mousemove` 零 `getBoundingClientRect` 强制回流）、收纳袋按需悬停更新、`React.memo` 子项隔离、异步图标解码并移除 `999px` 巨型内阴影。
+
+**验证结果**:
+- `npm run typecheck`、`npm run lint:check`、`npm run build:check`、`node --test tests/agent-docs.test.mjs`、`git diff --check` 全部通过（主进程包 350.43 kB，主界面入口包 46.10 kB）。
+- `npm run test:unit`：112 项单元/契约/IPC 回归测试中 111 项通过（含新增液态玻璃契约、全局玻璃材质 IPC、静态壁纸停表与退役组件兼容测试）；仅 1 项为基线已知的 Linux 路径分隔符桌面图标导入用例。
+- 未验证：当前 Linux 容器无预下载 Electron 二进制故未跑 `test:electron:smoke`；Windows 实机冷启动、DPI 多屏与动态壁纸下液态玻璃观感待实机验收。
+
+**经验关联**: L07、L08、L09（退役）、L15（退役）、L18、L19（新增）。
+**提交意图**: `perf(desktop): remove AI/pet modules, optimize startup & Dock, and add liquid glass`
+
+---
+
 ## [2026-10-08] 发布 LavaDesk 1.2.0
 
 **变更摘要**: 按用户授权，在 main 的 `169da5d`（改名 + 便签拆分 + 合入 1.1.14）上手动运行 Windows 发布流程完成 1.2.0 远端发布。LavaNotes 的标签推送被会话权限检查拒绝，改为给其发布流程加手动运行入口，由用户在 Actions 中触发 1.0.0。

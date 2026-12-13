@@ -6,21 +6,22 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { COLOR_THEMES } from '../shared/constants'
 import { toRendererPublicUrl } from '@shared/asset-url'
-import { useWidgetCommands } from '../shared/widgetCommandBus'
-import { WHITE_NOISE_MAX_TIMER_MINUTES, WHITE_NOISE_SOUND_LABELS, WHITE_NOISE_TIMER_PRESETS } from '@shared/widget-command'
+
+const WHITE_NOISE_MAX_TIMER_MINUTES = 480
+const WHITE_NOISE_TIMER_PRESETS = [0, 15, 30, 45, 60] as const
 
 const SOUNDS = [
-  { id: 'rain', icon: <CloudRain size={16} />, label: WHITE_NOISE_SOUND_LABELS.rain, url: toRendererPublicUrl('audio/Water.WAV') },
-  { id: 'ocean', icon: <Waves size={16} />, label: WHITE_NOISE_SOUND_LABELS.ocean, url: toRendererPublicUrl('audio/Wave.WAV') },
-  { id: 'waterfall', icon: <Waves size={16} className="rotate-90" />, label: WHITE_NOISE_SOUND_LABELS.waterfall, url: toRendererPublicUrl('audio/Waterfall.WAV') },
-  { id: 'forest', icon: <Trees size={16} />, label: WHITE_NOISE_SOUND_LABELS.forest, url: toRendererPublicUrl('audio/Birdsong.WAV') },
-  { id: 'fire', icon: <Flame size={16} />, label: WHITE_NOISE_SOUND_LABELS.fire, url: toRendererPublicUrl('audio/Fireplace.WAV') },
-  { id: 'wind', icon: <Wind size={16} />, label: WHITE_NOISE_SOUND_LABELS.wind, url: toRendererPublicUrl('audio/Wind.WAV') },
-  { id: 'coffee', icon: <Coffee size={16} />, label: WHITE_NOISE_SOUND_LABELS.coffee, url: toRendererPublicUrl('audio/CoffeeShop.WAV') },
-  { id: 'street', icon: <Car size={16} />, label: WHITE_NOISE_SOUND_LABELS.street, url: toRendererPublicUrl('audio/Street.WAV') },
-  { id: 'fan', icon: <Fan size={16} />, label: WHITE_NOISE_SOUND_LABELS.fan, url: toRendererPublicUrl('audio/Fan.WAV') },
-  { id: 'white_noise', icon: <Activity size={16} />, label: WHITE_NOISE_SOUND_LABELS.white_noise, url: toRendererPublicUrl('audio/WhiteNoise.WAV') },
-  { id: 'brown_noise', icon: <Disc size={16} />, label: WHITE_NOISE_SOUND_LABELS.brown_noise, url: toRendererPublicUrl('audio/BrownNoise.WAV') },
+  { id: 'rain', icon: <CloudRain size={16} />, label: '雨声', url: toRendererPublicUrl('audio/Water.WAV') },
+  { id: 'ocean', icon: <Waves size={16} />, label: '海浪', url: toRendererPublicUrl('audio/Wave.WAV') },
+  { id: 'waterfall', icon: <Waves size={16} className="rotate-90" />, label: '瀑布', url: toRendererPublicUrl('audio/Waterfall.WAV') },
+  { id: 'forest', icon: <Trees size={16} />, label: '林间鸟鸣', url: toRendererPublicUrl('audio/Birdsong.WAV') },
+  { id: 'fire', icon: <Flame size={16} />, label: '壁炉柴火', url: toRendererPublicUrl('audio/Fireplace.WAV') },
+  { id: 'wind', icon: <Wind size={16} />, label: '微风', url: toRendererPublicUrl('audio/Wind.WAV') },
+  { id: 'coffee', icon: <Coffee size={16} />, label: '咖啡馆', url: toRendererPublicUrl('audio/CoffeeShop.WAV') },
+  { id: 'street', icon: <Car size={16} />, label: '城市街道', url: toRendererPublicUrl('audio/Street.WAV') },
+  { id: 'fan', icon: <Fan size={16} />, label: '电风扇', url: toRendererPublicUrl('audio/Fan.WAV') },
+  { id: 'white_noise', icon: <Activity size={16} />, label: '白噪音', url: toRendererPublicUrl('audio/WhiteNoise.WAV') },
+  { id: 'brown_noise', icon: <Disc size={16} />, label: '褐噪音', url: toRendererPublicUrl('audio/BrownNoise.WAV') },
 ]
 
 const VOLUMES = [0, 0.3, 0.6, 1]
@@ -62,7 +63,6 @@ export function WhiteNoiseWidget({ config }: WhiteNoiseWidgetProps) {
     if (volumeProp !== undefined && volumeProp !== volumeLevel) setVolumeLevel(volumeProp)
   }, [volumeLevel, volumeProp])
 
-  // The companion can start or stop the sound ("放点雨声") without touching stored config.
   const cancelFade = useCallback(() => {
     if (fadeRef.current !== null) window.clearInterval(fadeRef.current)
     fadeRef.current = null
@@ -81,19 +81,6 @@ export function WhiteNoiseWidget({ config }: WhiteNoiseWidgetProps) {
     setStopAt(null)
     setTimerMinutes(0)
   }, [cancelFade])
-
-  // The companion can start or stop the sound ("放点雨声", "30 分钟后关掉") without touching stored config.
-  useWidgetCommands('whitenoise', (command) => {
-    if (command.command === 'pause') {
-      stop()
-      return
-    }
-    cancelFade()
-    if (command.sound && SOUNDS.some((sound) => sound.id === command.sound)) setActiveSound(command.sound)
-    if (command.volumeLevel && command.volumeLevel >= 1 && command.volumeLevel <= 3) setVolumeLevel(command.volumeLevel)
-    if (typeof command.minutes === 'number') setTimer(command.minutes)
-    setIsPlaying(true)
-  })
 
   useEffect(() => {
     if (!stopAt || !isPlaying) return

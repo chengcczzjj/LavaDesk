@@ -1,5 +1,5 @@
 import type { WeatherConditionKind, WeatherSnapshot } from '@shared/types'
-import { getApproximateUserLocation } from '../memory/tools/definitions/user-location'
+import { getApproximateUserLocation } from './location-service'
 
 const WEATHER_TIMEOUT_MS = 12_000
 const WEATHER_CACHE_TTL_MS = 10 * 60_000

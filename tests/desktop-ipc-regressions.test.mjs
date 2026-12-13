@@ -221,9 +221,9 @@ test('atomic save failure preserves original override and cleans temporary files
 })
 
 test('IPC rejects count growth, duplicate IDs and merged-config growth but permits moving legacy data', async (t) => {
-  const items = Array.from({ length: 200 }, (_, i) => widget('w-' + i, { type: 'generated-widget' }))
+  const items = Array.from({ length: 200 }, (_, i) => widget('w-' + i, { type: 'desktop-icons-box' }))
   const f = await desktopFixture(t, { initial: { widgets: items } })
-  assert.throws(() => f.invoke('WIDGET_ADD', widget('extra', { type: 'generated-widget' })), /200/)
+  assert.throws(() => f.invoke('WIDGET_ADD', widget('extra', { type: 'desktop-icons-box' })), /200/)
   assert.throws(() => f.invoke('WIDGET_ADD', items[0]), /200|ID/)
   f.state.widgets = [widget('large', { config: { before: 'x'.repeat(350 * 1024) } })]
   assert.throws(() => f.invoke('WIDGET_UPDATE_CONFIG', 'large', { after: 'y'.repeat(350 * 1024) }), /512KB/)
@@ -310,4 +310,34 @@ test('rapid settings patches coalesce into one pending write per wallpaper and r
   f.controls.failWrite = false
   await f.invoke('WALLPAPER_SAVE_SETTINGS', 'A', { volume: 0 })
   assert.equal(f.state.wallpaper.current.settings.volume, 0)
+})
+
+test('glass material IPC persists frosted/liquid preference and broadcasts updates to canvas', async (t) => {
+  const f = await desktopFixture(t)
+  assert.equal(await f.invoke('WIDGET_GET_GLASS_MATERIAL'), 'frosted')
+  const next = await f.invoke('WIDGET_SET_GLASS_MATERIAL', 'liquid')
+  assert.equal(next, 'liquid')
+  assert.equal(f.state.glassMaterial, 'liquid')
+  assert.equal(await f.invoke('WIDGET_GET_GLASS_MATERIAL'), 'liquid')
+  const canvasMessages = f.messages.filter((m) => m.id === 1 && m.channel === f.IPC.WIDGET_GLASS_MATERIAL_CHANGED)
+  assert.equal(canvasMessages.length, 1)
+  assert.equal(canvasMessages[0].args[0], 'liquid')
+  assert.throws(() => f.invoke('WIDGET_SET_GLASS_MATERIAL', 'invalid'), /玻璃材质/)
+})
+
+test('static image wallpapers stop recurring main-process capturePage fallback once a frame is delivered', async (t) => {
+  const f = await desktopFixture(t)
+  const staticWallpaper = await f.addWallpaper('StaticImg', [], 'image')
+  await f.invoke('WALLPAPER_APPLY', staticWallpaper)
+  f.listeners.get(f.IPC.WALLPAPER_CAPTURE_DEMAND)({ sender: f.canvas.webContents }, true)
+  assert.equal(f.timers.tasks.size, 1)
+  // Deliver static frame from renderer: recurring 250ms captureTimer stops immediately
+  f.listeners.get(f.IPC.WALLPAPER_FRAME)({ sender: f.wallpapers[0].webContents }, 'data:image/jpeg;base64,frame1')
+  assert.equal(f.timers.tasks.size, 0)
+  assert.equal(f.wallpapers[0].getCaptures(), 0)
+
+  // Dynamic video wallpapers keep the fallback watchdog timer armed
+  const videoWallpaper = await f.addWallpaper('DynamicVid', [], 'video')
+  await f.invoke('WALLPAPER_APPLY', videoWallpaper)
+  assert.equal(f.timers.tasks.size, 1)
 })

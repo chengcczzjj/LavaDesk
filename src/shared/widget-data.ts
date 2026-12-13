@@ -1,19 +1,42 @@
 import { z } from 'zod'
-import { WIDGET_TYPES } from './desktop-scene'
 import type { WidgetInstance } from './types'
+
+export const WIDGET_TYPES = [
+  'clock',
+  'elegantclock',
+  'pixelclock',
+  'graphicdatetime',
+  'audio',
+  'weather',
+  'whitenoise',
+  'text',
+  'stocks',
+  'news',
+  'calendar',
+  'quicktools',
+  'sysmonitor',
+  'desktop-icons-box',
+  'desktop-icons-horizontal',
+  'desktop-icons-adaptive',
+  'desktop-icons-dock',
+] as const
+
+export type WidgetTypeId = (typeof WIDGET_TYPES)[number]
 
 export const MAX_WIDGETS = 200
 /**
  * Types older releases stored but this release no longer renders. Stored lists
  * that contain them must still parse; otherwise an upgrade would report every
- * desktop as corrupt. They are filtered out (and backed up) when loaded.
- * todo-board: the built-in sticky note, replaced by the separate LavaNotes app.
+ * desktop as corrupt. They are filtered out when loaded.
+ * - todo-board: built-in sticky note, replaced by LavaNotes
+ * - pet / generated-widget: retired companion & AI-generated widgets
  */
-export const RETIRED_WIDGET_TYPES = ['todo-board'] as const
+export const RETIRED_WIDGET_TYPES = ['todo-board', 'pet', 'generated-widget'] as const
 
 export function isRetiredWidgetType(type: string): boolean {
   return (RETIRED_WIDGET_TYPES as readonly string[]).includes(type)
 }
+
 export const MAX_WIDGET_CONFIG_BYTES = 512 * 1024
 const configBytes = (config: unknown): number => new TextEncoder().encode(JSON.stringify(config ?? {})).length
 

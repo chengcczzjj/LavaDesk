@@ -358,17 +358,42 @@ function notifyCanvasPointerOccluded(occluded: boolean): void {
   win.webContents.send(IPC.CANVAS_POINTER_OCCLUDED, occluded)
 }
 
+let cachedFallbackCandidates: {
+  boundsKey: string
+  candidates: readonly CanvasHitCandidate[]
+} | null = null
+let cachedProgmanHwnd = 0
+
+export function invalidateCanvasHitFallback(): void {
+  cachedFallbackCandidates = null
+}
+
 /**
  * Prefer the renderer's measured DOM footprint; until it reports, fall back to
- * the persisted display-local widgets projected into canvas coordinates.
+ * the persisted display-local widgets projected into canvas coordinates (cached in memory).
  */
 function getCanvasHitCandidates(displayBounds: Electron.Rectangle): readonly CanvasHitCandidate[] {
-  return rendererHitRegions ?? materializeWidgetsForCanvas(
+  if (rendererHitRegions) return rendererHitRegions
+  const mode = getWallpaperDisplayMode()
+  const boundsKey = `${mode}:${displayBounds.x},${displayBounds.y},${displayBounds.width},${displayBounds.height}`
+  if (cachedFallbackCandidates?.boundsKey === boundsKey) {
+    return cachedFallbackCandidates.candidates
+  }
+  const candidates = materializeWidgetsForCanvas(
     store.get('widgets'),
     getDisplayDescriptors(),
     displayBounds,
-    getWallpaperDisplayMode(),
+    mode,
   )
+  cachedFallbackCandidates = { boundsKey, candidates }
+  return candidates
+}
+
+function findProgman(): number {
+  if (!u32) return 0
+  if (cachedProgmanHwnd && u32.IsWindow(cachedProgmanHwnd)) return cachedProgmanHwnd
+  cachedProgmanHwnd = Number(u32.FindWindowExA(0, 0, 'Progman', 0))
+  return cachedProgmanHwnd
 }
 
 interface NativeCursorSurface {
@@ -393,7 +418,7 @@ function readNativeClassName(hwnd: number): string {
 
 function isDesktopShellSurface(hitHwnd: number, rootHwnd: number, rootClassName: string): boolean {
   if (!u32) return false
-  const progman = Number(u32.FindWindowExA(0, 0, 'Progman', 0))
+  const progman = findProgman()
   const defView = findDefView()
   const desktopRoot = defView ? Number(u32.GetAncestor(defView, GA_ROOT)) : 0
   const wallpaperHwnds = new Set(getWallpaperWindows().flatMap((wallpaper) => {
@@ -456,15 +481,23 @@ function inspectNativeCursorSurface(): NativeCursorSurface {
 }
 
 function refreshCanvasCursorHitTest(): void {
+  if (desktopOccluded) return
   const displayBounds = getDesktopRenderBounds()
+  if (!isEditing && !rendererPointerActive && !nativeLeftButtonDown && getCanvasHitCandidates(displayBounds).length === 0) {
+    if (cursorWidgetId !== null || cursorInsideWidgetRegion) {
+      cursorWidgetId = null
+      cursorInsideWidgetRegion = false
+      cursorSurfaceCovered = false
+      notifyCanvasPointerOccluded(false)
+      applyCanvasMousePassthrough()
+    }
+    return
+  }
   const cursor = screen.getCursorScreenPoint()
   const regionWidget = findInteractiveWidgetAtPoint(cursor, displayBounds, getCanvasHitCandidates(displayBounds))
   // Sample the native surface for every widget, not only Dock.  A fullscreen
   // transition can leave Chromium's renderer hover state looking healthy
   // while Windows still routes the point to the wallpaper/desktop surface.
-  // Sticky notes have no native click fallback, so they otherwise remain
-  // visibly present but completely inert until another Dock hover repairs the
-  // shared canvas HWND.
   const widgetSurface = regionWidget ? inspectNativeCursorSurface() : null
   cursorInsideWidgetRegion = Boolean(regionWidget)
   // A widget behind another window (an app, the taskbar, an IME candidate

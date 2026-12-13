@@ -12,7 +12,7 @@
 
 ## 项目背景与上下文
 
-LavaDesk（1.2.0 前名为灵月桌面 / LingyueDesk）是 Windows 桌面 AI 伴侣应用，主线为壁纸、桌面组件、陪伴式对话与桌宠；复杂工作区 Agent 作为高级辅助保留。AI 伴侣仍叫“灵月”。便签已拆分为独立开源软件 [LavaNotes](https://github.com/chengcczzjj/LavaNotes)，本仓库只负责检测和唤起它。内部标识 `window.lingyue`、`--lingyue-window-role`、`lyasset://`、FlowWall 站点使用的 `lingyue://` 协议和 localStorage 键沿用旧名，改动会丢失已保存的界面状态或断开外部链接，非必要不改。依赖版本以 `package.json` / `package-lock.json` 为准，不在规则入口重复写版本号。
+LavaDesk（1.2.0 前名为灵月桌面 / LingyueDesk）是专注于高性能动态壁纸与桌面组件的 Windows 桌面美化软件，核心主线为动态/网页/静态壁纸（含在线壁纸库与 FlowWall）、毛玻璃与液态玻璃桌面组件、图标收纳袋与桌面 Dock；早期 AI 伴侣对话、快捷对话窗口、工作区 Agent、SQLite 记忆库与像素桌宠已整体拆分移除（历史组件类型 `pet`、`generated-widget` 与 `todo-board` 保留在 `RETIRED_WIDGET_TYPES` 中做升级兼容过滤）。便签已拆分为独立开源软件 [LavaNotes](https://github.com/chengcczzjj/LavaNotes)，本仓库只负责检测和唤起它。内部标识 `window.lingyue`、`--lingyue-window-role`、`lyasset://`、FlowWall 站点使用的 `lingyue://` 协议和 localStorage 键沿用旧名，改动会丢失已保存的界面状态或断开外部链接，非必要不改。依赖版本以 `package.json` / `package-lock.json` 为准，不在规则入口重复写版本号。
 
 开始非简单任务前：
 - 先读 [项目状态](TempFile/文档资料/project-status.md)，了解当前模块状态、验证边界和已知缺口。

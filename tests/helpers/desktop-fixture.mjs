@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import fs, { promises as files } from 'node:fs'
 import { join, resolve, relative, isAbsolute } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -29,7 +30,7 @@ export async function desktopFixture(t, { initial = {}, realIcons = false } = {}
     assert.ok(!isAbsolute(rel) && rel.startsWith('lingyue-regression-') && !rel.includes('..'))
     await files.rm(root, { recursive: true, force: true })
   })
-  const state = { widgets: [], globalIconWidgets: [], wallpaper: {}, wallpaperDisplay: { mode: 'primary', assignments: {} }, ...structuredClone(initial) }
+  const state = { widgets: [], globalIconWidgets: [], glassMaterial: 'frosted', wallpaper: {}, wallpaperDisplay: { mode: 'primary', assignments: {} }, ...structuredClone(initial) }
   const writes = []
   const store = {
     get: (key) => structuredClone(state[key]),
@@ -51,13 +52,27 @@ export async function desktopFixture(t, { initial = {}, realIcons = false } = {}
     displays: structuredClone(displays), failWrite: false, restore: async () => ({ ok: true, skipped: [], restoredItemIds: [] }),
     pickedFile: undefined,
   }
-  const makeWindow = (id) => ({
-    isDestroyed: () => false,
-    webContents: { id, isDestroyed: () => false, isLoading: () => false,
-      send: (channel, ...args) => messages.push({ id, channel, args: plain(args) }),
-      setAudioMuted: (value) => messages.push({ id, muted: value }),
-    },
-  })
+  const makeWindow = (id) => {
+    let captures = 0
+    return {
+      isDestroyed: () => false,
+      getCaptures: () => captures,
+      webContents: { id, isDestroyed: () => false, isLoading: () => false,
+        send: (channel, ...args) => messages.push({ id, channel, args: plain(args) }),
+        setAudioMuted: (value) => messages.push({ id, muted: value }),
+        capturePage: async () => {
+          captures += 1
+          const img = {
+            isEmpty: () => false,
+            getSize: () => ({ width: 768, height: 432 }),
+            resize: () => img,
+            toJPEG: () => Buffer.from('jpeg-frame'),
+          }
+          return img
+        },
+      },
+    }
+  }
   const canvas = makeWindow(1), main = makeWindow(2), wallpapers = [makeWindow(101), makeWindow(202)]
   let layout
   const mockFs = { ...fs, promises: { ...files, writeFile: async (...args) => {
@@ -123,7 +138,7 @@ export async function desktopFixture(t, { initial = {}, realIcons = false } = {}
     return { id, name: id, type, source: join(dir, file), settings: { volume: 50, speed: 1 } }
   }
   return { root, userData, builtin, state, store, writes, controls, timers, app, screen, dialogs, messages, handlers, listeners, IPC,
-    load, paths, protocol, widgets, wallpaper, invoke, addWallpaper,
+    load, paths, protocol, widgets, wallpaper, invoke, addWallpaper, canvas, wallpapers,
     request: (url, origin) => requests.get('lyasset')(new Request(url, origin ? { headers: { Origin: origin } } : {})),
   }
 }

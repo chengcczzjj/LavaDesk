@@ -1,8 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc-channels'
-import type { DesktopSceneLayoutPlan } from '@shared/desktop-scene-layout'
 import type {
   WidgetInstance,
+  GlassMaterial,
   NewsItem,
   StockItem,
   StockSymbol,
@@ -17,7 +17,6 @@ import type {
   WallpaperFramePayload,
 } from '@shared/types'
 import type { CanvasHitRegion } from '@shared/canvas-hit-test'
-import type { WidgetCommandEnvelope } from '@shared/widget-command'
 import type { SystemStats } from '@shared/system-stats'
 
 const api = {
@@ -25,16 +24,6 @@ const api = {
     const handler = (_: unknown, list: WidgetInstance[]) => cb(list)
     ipcRenderer.on(IPC.WIDGET_SYNC, handler)
     return () => ipcRenderer.off(IPC.WIDGET_SYNC, handler)
-  },
-  onDesktopScenePreview: (cb: (plan: DesktopSceneLayoutPlan) => void): (() => void) => {
-    const handler = (_: unknown, plan: DesktopSceneLayoutPlan) => cb(plan)
-    ipcRenderer.on(IPC.DESKTOP_SCENE_PREVIEW_SHOW, handler)
-    return () => ipcRenderer.off(IPC.DESKTOP_SCENE_PREVIEW_SHOW, handler)
-  },
-  onDesktopScenePreviewClear: (cb: () => void): (() => void) => {
-    const handler = () => cb()
-    ipcRenderer.on(IPC.DESKTOP_SCENE_PREVIEW_CLEAR, handler)
-    return () => ipcRenderer.off(IPC.DESKTOP_SCENE_PREVIEW_CLEAR, handler)
   },
   onDesktopOcclusionChange: (cb: (state: CanvasOcclusionState) => void): (() => void) => {
     const handler = (_: unknown, state: CanvasOcclusionState) => cb(state)
@@ -46,22 +35,18 @@ const api = {
     ipcRenderer.on(IPC.CANVAS_POINTER_RESET, handler)
     return () => ipcRenderer.off(IPC.CANVAS_POINTER_RESET, handler)
   },
-  /** Pet reactions, white-noise playback and other transient widget commands from the companion. */
-  onWidgetCommand: (cb: (command: WidgetCommandEnvelope) => void): (() => void) => {
-    const handler = (_: unknown, command: WidgetCommandEnvelope) => cb(command)
-    ipcRenderer.on(IPC.WIDGET_COMMAND, handler)
-    return () => ipcRenderer.off(IPC.WIDGET_COMMAND, handler)
-  },
-  /** Clicking the desktop pet opens the quick chat. */
-  toggleQuickChat: (): void => {
-    ipcRenderer.send(IPC.QUICK_CHAT_TOGGLE)
-  },
   /** Sticky notes live in LavaNotes; when it is missing the main window's 便签 page opens instead. */
   newLavaNote: async (): Promise<boolean> => {
     const result = await ipcRenderer.invoke(IPC.LAVANOTES_OPEN, 'new') as { installed: boolean; opened: boolean }
     return result.opened || !result.installed
   },
   getWidgets: (): Promise<WidgetInstance[]> => ipcRenderer.invoke(IPC.WIDGET_LIST),
+  getGlassMaterial: (): Promise<GlassMaterial> => ipcRenderer.invoke(IPC.WIDGET_GET_GLASS_MATERIAL),
+  onGlassMaterialChanged: (cb: (material: GlassMaterial) => void): (() => void) => {
+    const handler = (_: unknown, material: GlassMaterial) => cb(material)
+    ipcRenderer.on(IPC.WIDGET_GLASS_MATERIAL_CHANGED, handler)
+    return () => ipcRenderer.off(IPC.WIDGET_GLASS_MATERIAL_CHANGED, handler)
+  },
   getFilePath: (file: File): string | undefined => {
     try {
       return webUtils.getPathForFile(file)
@@ -123,7 +108,7 @@ const api = {
   /** Quick tools: open the Windows snipping overlay (or save a capture elsewhere). */
   startScreenSnip: (): Promise<{ ok: boolean; mode: 'snip' | 'saved'; error?: string }> => ipcRenderer.invoke(IPC.APP_SCREEN_SNIP),
   getSystemStats: (): Promise<SystemStats> => ipcRenderer.invoke(IPC.SYSTEM_STATS),
-  /** 监听壁纸抽帧（用于毛玻璃效果），每台显示器独立一路 */
+  /** 监听壁纸抽帧（用于毛玻璃/液态玻璃效果），每台显示器独立一路 */
   onFrame: (cb: (frame: WallpaperFramePayload) => void): (() => void) => {
     const handler = (_: unknown, frame: WallpaperFramePayload) => cb(frame)
     ipcRenderer.on(IPC.WALLPAPER_FRAME, handler)
@@ -140,7 +125,7 @@ const api = {
     ipcRenderer.invoke(IPC.DATA_FETCH_STOCKS, symbols),
   fetchWeather: (options?: { city?: string; days?: number }): Promise<WeatherSnapshot> =>
     ipcRenderer.invoke(IPC.DATA_FETCH_WEATHER, options),
-  /** 获取 API 注册表（供 LLM 或调试使用） */
+  /** 获取 API 注册表 */
   getApiRegistry: (): Promise<ApiEndpointMeta[]> =>
     ipcRenderer.invoke(IPC.DATA_GET_API_REGISTRY),
 }

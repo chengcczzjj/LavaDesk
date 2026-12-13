@@ -37,6 +37,7 @@ export function FloatingToolbar({
   const storageTintStrength = readNumber(config.storageTintStrength, 0.04, 0, 0.2)
   const storageOpacity = readNumber(config.storageOpacity, 0.08, 0.02, 0.22)
   const storageBlur = readNumber(config.storageBlur, 15, 6, 32)
+  const storageGlassMaterial = readGlassMaterialChoice(config.storageGlassMaterial)
   const storageStyle = config.storageStyle === 'titled' ? 'titled' : 'plain'
   const storageTitle = typeof config.storageTitle === 'string' ? config.storageTitle : '图标收纳'
   const storageHideLabels = config.storageHideLabels === true
@@ -44,6 +45,7 @@ export function FloatingToolbar({
   const dockTintStrength = readNumber(config.dockTintStrength, 0.1, 0, 0.24)
   const dockOpacity = readNumber(config.dockOpacity, 0.18, 0, 0.24)
   const dockBlur = readNumber(config.dockBlur, 16, 6, 32)
+  const dockGlassMaterial = readGlassMaterialChoice(config.dockGlassMaterial)
   const dockStyle = config.dockStyle === 'trapezoid' ? 'trapezoid' : 'glass'
   const dockReflection = config.dockReflection === true
   const dockHoverScale = readNumber(config.dockHoverScale, 1.58, 1.1, 2.1)
@@ -209,6 +211,10 @@ export function FloatingToolbar({
             </button>
             {activePopover === 'storage' && (
               <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-4 w-72 bg-white rounded-2xl shadow-xl border border-slate-100 p-3 text-slate-700">
+                <GlassMaterialPills
+                  value={storageGlassMaterial}
+                  onChange={(value) => updateStorageConfig({ storageGlassMaterial: value })}
+                />
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">颜色</span>
                   <Palette size={14} className="text-slate-300" />
@@ -398,6 +404,10 @@ export function FloatingToolbar({
             </button>
             {activePopover === 'dockGlass' && (
               <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-4 w-64 bg-white rounded-2xl shadow-xl border border-slate-100 p-3 text-slate-700">
+                <GlassMaterialPills
+                  value={dockGlassMaterial}
+                  onChange={(value) => updateConfig({ dockGlassMaterial: value })}
+                />
                 <StorageSlider
                   label="透明度"
                   value={dockOpacity}
@@ -512,6 +522,53 @@ export function FloatingToolbar({
       >
         <Trash2 size={16} />
       </button>
+    </div>
+  )
+}
+
+type GlassMaterialChoice = 'auto' | 'frosted' | 'liquid'
+
+function readGlassMaterialChoice(value: unknown): GlassMaterialChoice {
+  return value === 'frosted' || value === 'liquid' ? value : 'auto'
+}
+
+function GlassMaterialPills({
+  value,
+  onChange,
+}: {
+  value: GlassMaterialChoice
+  onChange: (next: GlassMaterialChoice) => void
+}) {
+  return (
+    <div className="mb-3">
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">玻璃质感</span>
+      </div>
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+        {(
+          [
+            { id: 'auto', label: '跟随全局' },
+            { id: 'frosted', label: '毛玻璃' },
+            { id: 'liquid', label: '液态玻璃' },
+          ] as const
+        ).map((item) => {
+          const active = value === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onChange(item.id)}
+              className={`rounded-lg py-1 text-[11px] font-semibold transition-all ${
+                active
+                  ? 'bg-white text-sky-600 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {item.label}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

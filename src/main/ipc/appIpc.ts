@@ -1,20 +1,44 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, desktopCapturer, ipcMain, screen, shell } from 'electron'
 import { spawn } from 'child_process'
+import { promises as fs } from 'fs'
+import { join } from 'path'
 import { IPC } from '@shared/ipc-channels'
 import { getMainWindow, createMainWindow } from '../windows/mainWindow'
 import type { MainWindowNavTarget } from '../windows/mainWindow'
-import { getLocationPrivacySettings, requestPreciseLocationAuthorization, setPreciseLocationEnabled, validatePreciseLocationEnabled } from '../memory/tools/definitions/user-location'
 import { assertTrustedIpcSender, isTrustedIpcSender } from './ipcSecurity'
 import { getLaunchAtLoginStatus, setLaunchAtLoginEnabled } from '../services/launch-at-login-service'
 import { checkForAppUpdates, downloadAppUpdate, getAppUpdateStatus, installDownloadedUpdate } from '../services/update-service'
 import { toggleWindowsDesktop } from '../windows/windowsDesktop'
 import { logDockDiagnostic } from '../runtime/diagnosticLog'
-import { captureScreen } from '../memory/desktop/systemControl'
 import { sampleSystemStats } from '../services/system-stats'
 import { getLavaNotesStatus, openLavaNotes, openLavaNotesDownload } from '../services/lavanotes-service'
 import type { LavaNotesCommand } from '@shared/types'
 
 const LAVANOTES_COMMANDS: readonly LavaNotesCommand[] = ['new', 'open', 'manager']
+
+async function capturePrimaryScreenFallback(): Promise<{ ok: boolean; file?: string; error?: string }> {
+  try {
+    const primary = screen.getPrimaryDisplay()
+    const width = Math.max(1, Math.round(primary.size.width * primary.scaleFactor))
+    const height = Math.max(1, Math.round(primary.size.height * primary.scaleFactor))
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width, height },
+    })
+    const source = sources.find((item) => item.display_id === String(primary.id)) ?? sources[0]
+    if (!source || source.thumbnail.isEmpty()) {
+      return { ok: false, error: '未获取到屏幕画面' }
+    }
+    const dir = join(app.getPath('pictures'), 'LavaDeskScreenshots')
+    await fs.mkdir(dir, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const file = join(dir, `screenshot-${stamp}.png`)
+    await fs.writeFile(file, source.thumbnail.toPNG())
+    return { ok: true, file }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '截图失败' }
+  }
+}
 
 export function showMainWindow(target?: MainWindowNavTarget): void {
   const win = getMainWindow() ?? createMainWindow(target)
@@ -59,43 +83,6 @@ export function registerAppIpc(): void {
     assertTrustedIpcSender(event, ['main'])
     return installDownloadedUpdate()
   })
-  ipcMain.handle(IPC.APP_GET_LOCATION_SETTINGS, (event) => { assertTrustedIpcSender(event, ['main']); return getLocationPrivacySettings() })
-  ipcMain.handle(IPC.APP_SET_PRECISE_LOCATION_ENABLED, (_e, enabled: boolean) => {
-    assertTrustedIpcSender(_e, ['main'])
-    return { ok: true, settings: setPreciseLocationEnabled(enabled === true) }
-  })
-  ipcMain.handle(IPC.APP_REQUEST_PRECISE_LOCATION_AUTHORIZATION, async (event) => {
-    assertTrustedIpcSender(event, ['main'])
-    const win = BrowserWindow.fromWebContents(event.sender) ?? getMainWindow()
-    const messageOptions: Electron.MessageBoxOptions = {
-      type: 'question',
-      title: '允许精准定位',
-      message: '允许 LavaDesk 使用设备精准位置吗？',
-      detail: '开启后，AI 的天气和位置相关工具可以使用设备/系统定位返回的坐标。关闭时只使用粗略城市级位置。',
-      buttons: ['允许', '取消'],
-      defaultId: 0,
-      cancelId: 1,
-      noLink: true,
-    }
-    const result = win
-      ? await dialog.showMessageBox(win, messageOptions)
-      : await dialog.showMessageBox(messageOptions)
-    if (result.response !== 0) {
-      return { ok: false, settings: getLocationPrivacySettings(), error: '已取消精准定位授权。' }
-    }
-    return requestPreciseLocationAuthorization()
-  })
-  ipcMain.handle(IPC.APP_VALIDATE_PRECISE_LOCATION, (event) => { assertTrustedIpcSender(event, ['main']); return validatePreciseLocationEnabled() })
-  ipcMain.handle(IPC.APP_OPEN_LOCATION_SETTINGS, async (event) => {
-    assertTrustedIpcSender(event, ['main'])
-    if (process.platform !== 'win32') return false
-    try {
-      await shell.openExternal('ms-settings:privacy-location')
-      return true
-    } catch {
-      return false
-    }
-  })
   ipcMain.handle(IPC.LAVANOTES_STATUS, (event) => {
     assertTrustedIpcSender(event, ['main'])
     return getLavaNotesStatus()
@@ -104,7 +91,6 @@ export function registerAppIpc(): void {
     assertTrustedIpcSender(event, ['main', 'canvas'])
     if (!LAVANOTES_COMMANDS.includes(command as LavaNotesCommand)) throw new Error('invalid LavaNotes command')
     const result = await openLavaNotes(command as LavaNotesCommand)
-    // The desktop quick tool has no room to explain a missing install; the 便签 page does.
     if (!result.installed && isTrustedIpcSender(event, ['canvas'])) {
       showMainWindow({ activity: 'widgets', subPage: 'widgets-tasks' })
     }
@@ -145,7 +131,6 @@ export function registerAppIpc(): void {
       return false
     }
   })
-  // Quick tools: Windows' own snipping overlay; elsewhere a full-screen capture saved to Pictures.
   ipcMain.handle(IPC.APP_SCREEN_SNIP, async (event) => {
     assertTrustedIpcSender(event, ['canvas'])
     if (process.platform === 'win32') {
@@ -156,9 +141,9 @@ export function registerAppIpc(): void {
         // Older Windows builds without Snip & Sketch fall back to a saved capture.
       }
     }
-    const result = await captureScreen()
-    if (!result.ok || !result.files[0]) return { ok: false, mode: 'saved' as const, error: result.error ?? '截图失败' }
-    shell.showItemInFolder(result.files[0])
+    const result = await capturePrimaryScreenFallback()
+    if (!result.ok || !result.file) return { ok: false, mode: 'saved' as const, error: result.error ?? '截图失败' }
+    shell.showItemInFolder(result.file)
     return { ok: true, mode: 'saved' as const }
   })
   ipcMain.handle(IPC.SYSTEM_STATS, (event) => {

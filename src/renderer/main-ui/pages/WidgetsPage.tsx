@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { StockItem, StockSymbol, WidgetInstance } from '@shared/types'
-import { isGeneratedWidgetDefinition } from '@shared/generated-widget'
+import type { GlassMaterial, StockItem, StockSymbol, WidgetInstance } from '@shared/types'
 import { POPULAR_A_SHARE_SYMBOLS } from '@shared/stock-symbols'
 import {
   Clock as ClockIcon,
@@ -14,7 +13,6 @@ import {
   TrendingUp,
   Newspaper,
   Wrench,
-  Cat,
   Music,
   Activity,
   ChevronLeft,
@@ -83,7 +81,6 @@ const CARD_WIDGETS: WidgetCatalogItem[] = [
   { type: 'news', name: '新闻', icon: <Newspaper size={20} />, size: 'medium-v' },
   { type: 'calendar', name: '日历', icon: <Calendar size={20} />, size: 'small' },
   { type: 'quicktools', name: '快捷工具', icon: <Wrench size={20} />, size: 'medium' },
-  { type: 'pet', name: '桌面萌宠', icon: <Cat size={20} />, size: 'small' },
   { type: 'sysmonitor', name: '系统监控', icon: <Monitor size={20} />, size: 'medium' },
 ]
 
@@ -130,6 +127,7 @@ const POPULAR_STOCKS: StockSymbol[] = [...POPULAR_A_SHARE_SYMBOLS]
 
 export function WidgetsPage({ subPage }: { subPage: string }) {
   const [instances, setInstances] = useState<WidgetInstance[]>([])
+  const [glassMaterial, setGlassMaterial] = useState<GlassMaterial>('frosted')
 
   // 设置弹窗
   const [settingsDialog, setSettingsDialog] = useState<'news' | 'stocks' | null>(null)
@@ -159,7 +157,15 @@ export function WidgetsPage({ subPage }: { subPage: string }) {
 
   useEffect(() => {
     refresh()
+    window.lingyue.widget.getGlassMaterial().then((material) => {
+      if (material === 'liquid' || material === 'frosted') setGlassMaterial(material)
+    })
   }, [refresh])
+
+  const changeGlassMaterial = async (next: GlassMaterial) => {
+    setGlassMaterial(next)
+    await window.lingyue.widget.setGlassMaterial(next)
+  }
 
   /** 已添加的组件类型集合 */
   const addedTypes = new Set(instances.map((i) => i.type))
@@ -195,13 +201,6 @@ export function WidgetsPage({ subPage }: { subPage: string }) {
     }
     refresh()
   }
-
-  const removeInstanceFromDesktop = async (id: string) => {
-    await window.lingyue.widget.remove(id)
-    refresh()
-  }
-
-  const generatedWidgets = instances.filter((instance) => instance.type === 'generated-widget')
 
   /** 从已有桌面实例加载配置到设置状态 */
   const loadConfigFromInstance = (type: string) => {
@@ -258,95 +257,127 @@ export function WidgetsPage({ subPage }: { subPage: string }) {
     setStocksLoading(false)
   }, [stockSymbols])
 
-  // 初始加载预览数据
+  // 仅在进入卡片组件页时按需加载新闻与股票预览，避免打开其他子页时产生多余网络请求
   useEffect(() => {
+    if (subPage !== 'widgets-card') return
     void refreshNewsPreview()
-  }, [refreshNewsPreview])
+  }, [refreshNewsPreview, subPage])
   useEffect(() => {
+    if (subPage !== 'widgets-card') return
     void refreshStocksPreview()
-  }, [refreshStocksPreview])
+  }, [refreshStocksPreview, subPage])
 
   return (
     <div className="widgets-page">
       <div className="widgets-main">
+        {subPage !== 'widgets-tasks' && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 16,
+              padding: '12px 16px',
+              marginBottom: 18,
+              borderRadius: 16,
+              border: '1px solid var(--border-card)',
+              background:
+                glassMaterial === 'liquid'
+                  ? 'linear-gradient(135deg, rgba(255,255,255,0.68) 0%, rgba(224,242,254,0.48) 52%, rgba(255,255,255,0.6) 100%)'
+                  : 'rgba(255,255,255,0.48)',
+              boxShadow:
+                glassMaterial === 'liquid'
+                  ? '0 8px 24px rgba(14,165,233,0.10), inset 0 1px 0 rgba(255,255,255,0.85)'
+                  : '0 4px 14px rgba(15,23,42,0.04)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 10,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background:
+                    glassMaterial === 'liquid'
+                      ? 'linear-gradient(135deg, #0ea5e9, #6366f1)'
+                      : 'rgba(15,23,42,0.08)',
+                  color: glassMaterial === 'liquid' ? '#fff' : 'var(--text-primary)',
+                  flexShrink: 0,
+                }}
+              >
+                <Sparkles size={16} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  桌面组件玻璃质感
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  {glassMaterial === 'liquid'
+                    ? '液态玻璃：对动态壁纸进行曲面边缘光学折射 + 菲涅尔高光棱镜反射（Dock 与收纳袋也可在右键工具栏单独覆盖）'
+                    : '经典毛玻璃：柔和均匀磨砂模糊，通透耐看（Dock 与收纳袋也可在右键工具栏单独切换液态玻璃）'}
+                </div>
+              </div>
+            </div>
+            <div
+              style={{
+                display: 'inline-flex',
+                padding: 3,
+                borderRadius: 11,
+                background: 'rgba(15,23,42,0.06)',
+                gap: 3,
+                flexShrink: 0,
+              }}
+            >
+              {(
+                [
+                  { id: 'frosted', label: '经典毛玻璃' },
+                  { id: 'liquid', label: '液态玻璃' },
+                ] as const
+              ).map((option) => {
+                const active = glassMaterial === option.id
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => void changeGlassMaterial(option.id)}
+                    style={{
+                      height: 28,
+                      padding: '0 12px',
+                      borderRadius: 8,
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      fontWeight: active ? 700 : 500,
+                      color: active ? '#0f172a' : 'var(--text-secondary)',
+                      background: active ? '#fff' : 'transparent',
+                      boxShadow: active ? '0 2px 8px rgba(15,23,42,0.10)' : 'none',
+                      transition: 'all 0.16s ease',
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         {subPage === 'widgets-tasks' && <LavaNotesPanel />}
         {subPage === 'widgets-floating' && (
-          <>
-            <div className="nobg-grid">
-              {FLOATING_WIDGETS.map((fw) => (
-                <FloatingWidgetPreview
-                  key={fw.type}
-                  catalog={fw}
-                  added={addedTypes.has(fw.type)}
-                  onAdd={(config) => addToDesktop(fw, config)}
-                  onRemove={() => removeFromDesktop(fw.type)}
-                />
-              ))}
-            </div>
-            <section style={{ marginTop: 28 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <Sparkles size={17} />
-                <strong style={{ fontSize: 14 }}>AI 生成的小组件</strong>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  在聊天中描述清单、倒计时、指标卡或组合信息即可直接生成
-                </span>
-              </div>
-              {generatedWidgets.length === 0 ? (
-                <div
-                  style={{
-                    padding: '20px 22px',
-                    border: '1px dashed var(--border-card)',
-                    borderRadius: 16,
-                    color: 'var(--text-secondary)',
-                    fontSize: 13,
-                  }}
-                >
-                  还没有 AI 小组件。试着在聊天里说“帮我做一个 30 天阅读计划组件并放到桌面”。
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-                  {generatedWidgets.map((instance) => {
-                    const definition = isGeneratedWidgetDefinition(instance.config?.definition)
-                      ? instance.config.definition
-                      : undefined
-                    return (
-                      <div
-                        key={instance.id}
-                        style={{
-                          minWidth: 0,
-                          padding: 16,
-                          border: '1px solid var(--border-card)',
-                          borderRadius: 16,
-                          background: 'rgba(255,255,255,0.42)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 12,
-                        }}
-                      >
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 14, fontWeight: 650, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {definition?.title || 'AI 小组件'}
-                          </div>
-                          <div style={{ marginTop: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
-                            {definition?.theme || 'glass'} · {definition?.blocks?.length ?? 0} 个内容块 · {instance.width}×{instance.height}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          title="从桌面移除"
-                          onClick={() => removeInstanceFromDesktop(instance.id)}
-                          style={iconManagerRemoveButtonStyle}
-                        >
-                          <Trash2 size={12} />
-                          <span>移除</span>
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </section>
-          </>
+          <div className="nobg-grid">
+            {FLOATING_WIDGETS.map((fw) => (
+              <FloatingWidgetPreview
+                key={fw.type}
+                catalog={fw}
+                added={addedTypes.has(fw.type)}
+                onAdd={(config) => addToDesktop(fw, config)}
+                onRemove={() => removeFromDesktop(fw.type)}
+              />
+            ))}
+          </div>
         )}
 
         {subPage === 'widgets-card' && (
@@ -635,22 +666,6 @@ export function WidgetsPage({ subPage }: { subPage: string }) {
                 />
               </div>
 
-              {/* 桌面萌宠 small 1×1 */}
-              <div
-                className={`comp-card ${WIDGET_SIZES.small.css}`}
-                style={{ background: '#FDF9F3', border: '1px solid var(--border-card)' }}
-              >
-                <div className="comp-content" style={{ alignItems: 'center', justifyContent: 'center' }}>
-                  <Cat size={48} color="#5C4B3E" style={{ marginBottom: 10 }} />
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#5C4B3E' }}>桌面萌宠</div>
-                </div>
-                <CardAction
-                  added={addedTypes.has('pet')}
-                  onAdd={() => addToDesktop(CARD_WIDGETS[4])}
-                  onRemove={() => removeFromDesktop('pet')}
-                />
-              </div>
-
               {/* 系统监控 medium 2×1 */}
               <div className={`comp-card ${WIDGET_SIZES.medium.css} comp-card--bordered`}>
                 <div className="comp-content" style={{ padding: 20, justifyContent: 'center' }}>
@@ -658,7 +673,7 @@ export function WidgetsPage({ subPage }: { subPage: string }) {
                 </div>
                 <CardAction
                   added={addedTypes.has('sysmonitor')}
-                  onAdd={() => addToDesktop(CARD_WIDGETS[5])}
+                  onAdd={() => addToDesktop(CARD_WIDGETS[4])}
                   onRemove={() => removeFromDesktop('sysmonitor')}
                 />
               </div>

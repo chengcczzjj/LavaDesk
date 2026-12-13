@@ -20,7 +20,7 @@ import {
 import { detectMediaSignature } from '@shared/media-signature'
 import { store } from '../store'
 import { getWallpaperDownloadsRoot, sanitizeUserDataSegment } from '../runtime/userDataPaths'
-import { importWallpaperFile, listWallpapersForTool } from '../ipc/wallpaperIpc'
+import { importWallpaperFile, listAllWallpapers } from '../ipc/wallpaperIpc'
 
 /**
  * FlowWall's discover page runs in a WebContentsView layered over the main
@@ -100,7 +100,7 @@ async function findExistingImport(url: string): Promise<FlowWallDownload | undef
   const key = normalizeSourceUrl(url)
   const previous = readDownloads().find((item) => item.state === 'completed' && item.wallpaperId && normalizeSourceUrl(item.url) === key)
   if (!previous?.wallpaperId) return undefined
-  const library = await listWallpapersForTool()
+  const library = await listAllWallpapers()
   return library.some((item) => item.id === previous.wallpaperId) ? previous : undefined
 }
 

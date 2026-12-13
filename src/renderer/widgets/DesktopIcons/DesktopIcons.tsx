@@ -1,9 +1,9 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, MutableRefObject, ReactNode } from 'react'
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from 'framer-motion'
 import type { MotionValue } from 'framer-motion'
 import { AppWindow, File as FileGlyph, Folder, Plus } from 'lucide-react'
-import type { DesktopIconItem, WidgetInstance } from '@shared/types'
+import type { DesktopIconItem, GlassMaterial, WidgetInstance } from '@shared/types'
 import { DesktopInteractionEpochCtx, WidgetPosCtx } from '../../canvas/contexts'
 import { FrostedGlassBackground } from '../FrostedGlassBackground'
 import { toRendererPublicUrl } from '@shared/asset-url'
@@ -69,6 +69,18 @@ const DOCK_SYSTEM_ACTIONS: Array<{ id: DockSystemActionId; label: string }> = [
 ]
 const STORAGE_TITLE_HEIGHT = 38
 
+let storageScrollStyleInjected = false
+function ensureStorageScrollStyle(): void {
+  if (storageScrollStyleInjected || typeof document === 'undefined') return
+  storageScrollStyleInjected = true
+  const styleEl = document.createElement('style')
+  styleEl.dataset.lavadeskStorageScroll = 'true'
+  styleEl.textContent = '.desktop-icon-storage-scroll::-webkit-scrollbar{display:none}'
+  document.head.appendChild(styleEl)
+}
+
+const NOOP_HOVER_ITEM = (_id: string | null): void => undefined
+
 interface DragState {
   id: string
   variant: DesktopIconVariant
@@ -125,6 +137,7 @@ interface StorageAppearance {
   blurPx: number
   chromeStyle: StorageChromeStyle
   title: string
+  glassMaterial?: GlassMaterial
 }
 
 interface DockAppearance {
@@ -135,6 +148,7 @@ interface DockAppearance {
   chromeStyle: DockChromeStyle
   showReflection: boolean
   hoverScale: number
+  glassMaterial?: GlassMaterial
 }
 
 export function DesktopIconBox({
@@ -708,6 +722,7 @@ function DesktopIconsWidget({
   const glassStyle = variant === 'dock' ? dockStyle() : storageStyle(dropActive, storageAppearance)
   const glassOverlay = makeStorageOverlay(storageAppearance)
   const glassBlur = storageAppearance?.blurPx ?? STORAGE_DEFAULT_BLUR
+  const handleStorageHoverItem = storageHideLabels ? setHoveredStorageId : NOOP_HOVER_ITEM
 
   return (
     <div
@@ -727,6 +742,7 @@ function DesktopIconsWidget({
         <FrostedGlassBackground
           blurPx={glassBlur}
           overlayColor={glassOverlay}
+          material={storageAppearance?.glassMaterial}
         />
       )}
       <div style={{ position: 'relative', zIndex: 1, width: '100%', height: '100%' }}>
@@ -735,6 +751,7 @@ function DesktopIconsWidget({
             key={`dock-${interactionEpoch}`}
             items={dockItems}
             height={containerSize.height}
+            widgetX={liveWidgetPos.x}
             hoverIndex={hoverIndex}
             appearance={dockAppearance ?? readDockAppearance(widget.config)}
             disableMagnify={editing}
@@ -765,7 +782,7 @@ function DesktopIconsWidget({
               bouncingId={bouncingId}
               interactionDisabled={editing}
               hideLabels={storageHideLabels}
-              onHoverItemId={setHoveredStorageId}
+              onHoverItemId={handleStorageHoverItem}
               onWheel={handleWheel}
               onPointerDown={handleIconPointerDown}
               onPointerMove={handleIconPointerMove}
@@ -830,6 +847,12 @@ function StorageSurface({
   onItemClick: (item: DesktopIconItem) => void
   onActivate: (item: DesktopIconItem) => void
 }) {
+  useEffect(() => {
+    ensureStorageScrollStyle()
+  }, [])
+
+  const bounceEntry = bouncingId ? layout.items.find((entry) => entry.item.id === bouncingId) : undefined
+
   return (
     <div
       ref={refEl}
@@ -848,7 +871,6 @@ function StorageSurface({
         pointerEvents: interactionDisabled ? 'none' : 'auto',
       }}
     >
-      <style>{'.desktop-icon-storage-scroll::-webkit-scrollbar{display:none}'}</style>
       <div
         style={{
           position: 'relative',
@@ -860,99 +882,151 @@ function StorageSurface({
       >
         <AnimatePresence initial={false}>
           {layout.items.map(({ item, x, y }) => (
-            <motion.button
+            <StorageIconButton
               key={item.id}
-              type="button"
-              data-desktop-icon-action
-              aria-label={item.name}
-              onMouseEnter={() => onHoverItemId(item.id)}
-              onMouseLeave={() => onHoverItemId(null)}
-              onPointerDown={(event) => onPointerDown(item, event)}
+              item={item}
+              x={x}
+              y={y}
+              metrics={metrics}
+              hideLabels={hideLabels}
+              bouncing={bouncingId === item.id}
+              dragging={draggingId === item.id}
+              onHoverItemId={onHoverItemId}
+              onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
-              onPointerUp={(event) => {
-                onHoverItemId(null)
-                onPointerUp(item, event)
-              }}
-              onPointerCancel={(event) => {
-                onHoverItemId(null)
-                onPointerCancel(event)
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter') return
-                event.preventDefault()
-                event.stopPropagation()
-                onActivate(item)
-              }}
-              onClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                if (event.detail !== 0 || event.currentTarget.dataset.nativeIconClick !== 'true') return
-                onItemClick(item)
-              }}
-              onContextMenu={(event) => onContextMenu(item, event)}
-              initial={{ opacity: 0, scale: 0.82 }}
-              animate={{
-                opacity: 1,
-                scale: bouncingId === item.id ? ICON_LAUNCH_SCALE_KEYFRAMES : draggingId === item.id ? 1.08 : 1,
-                left: x,
-                top: y,
-              }}
-              exit={{ opacity: 0, scale: 0.82 }}
-              transition={{
-                type: 'spring',
-                stiffness: 420,
-                damping: 32,
-                scale: bouncingId === item.id
-                  ? { duration: ICON_LAUNCH_SCALE_DURATION_SECONDS, ease: ICON_LAUNCH_SCALE_EASE }
-                  : undefined,
-              }}
-              style={{
-                ...iconButtonBase,
-                position: 'absolute',
-                width: metrics.cellWidth,
-                height: metrics.cellHeight,
-                justifyContent: hideLabels ? 'center' : 'flex-start',
-              }}
-            >
-              <IconImage item={item} size={metrics.iconSize} />
-              {!hideLabels && <IconLabel name={item.name} fontSize={metrics.labelFontSize} marginTop={metrics.labelMarginTop} />}
-            </motion.button>
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerCancel}
+              onContextMenu={onContextMenu}
+              onItemClick={onItemClick}
+              onActivate={onActivate}
+            />
           ))}
         </AnimatePresence>
         {/* 启动叠加放大淡出效果 */}
         <AnimatePresence>
-          {bouncingId &&
-            layout.items.find((entry) => entry.item.id === bouncingId) &&
-            ((bounceEntry) => (
-              <motion.span
-                key={`launch-overlay-${bounceEntry.item.id}`}
-                initial={{ opacity: ICON_LAUNCH_OVERLAY_INITIAL_OPACITY, scale: 1 }}
-                animate={{ opacity: 0, scale: ICON_LAUNCH_OVERLAY_SCALE }}
-                exit={{ opacity: 0 }}
-                transition={{
-                  duration: ICON_LAUNCH_OVERLAY_DURATION_SECONDS,
-                  delay: ICON_LAUNCH_OVERLAY_DELAY_SECONDS,
-                  ease: ICON_LAUNCH_OVERLAY_EASE,
-                }}
-                style={{
-                  position: 'absolute',
-                  left: bounceEntry.x + (metrics.cellWidth - metrics.iconSize) / 2,
-                  top: bounceEntry.y + (hideLabels ? (metrics.cellHeight - metrics.iconSize) / 2 : 8),
-                  width: metrics.iconSize,
-                  height: metrics.iconSize,
-                  zIndex: 20,
-                  pointerEvents: 'none',
-                  transformOrigin: 'center center',
-                }}
-              >
-                <IconImage item={bounceEntry.item} size={metrics.iconSize} fluid />
-              </motion.span>
-            ))(layout.items.find((entry) => entry.item.id === bouncingId)!)}
+          {bounceEntry && (
+            <motion.span
+              key={`launch-overlay-${bounceEntry.item.id}`}
+              initial={{ opacity: ICON_LAUNCH_OVERLAY_INITIAL_OPACITY, scale: 1 }}
+              animate={{ opacity: 0, scale: ICON_LAUNCH_OVERLAY_SCALE }}
+              exit={{ opacity: 0 }}
+              transition={{
+                duration: ICON_LAUNCH_OVERLAY_DURATION_SECONDS,
+                delay: ICON_LAUNCH_OVERLAY_DELAY_SECONDS,
+                ease: ICON_LAUNCH_OVERLAY_EASE,
+              }}
+              style={{
+                position: 'absolute',
+                left: bounceEntry.x + (metrics.cellWidth - metrics.iconSize) / 2,
+                top: bounceEntry.y + (hideLabels ? (metrics.cellHeight - metrics.iconSize) / 2 : 8),
+                width: metrics.iconSize,
+                height: metrics.iconSize,
+                zIndex: 20,
+                pointerEvents: 'none',
+                transformOrigin: 'center center',
+              }}
+            >
+              <IconImage item={bounceEntry.item} size={metrics.iconSize} fluid />
+            </motion.span>
+          )}
         </AnimatePresence>
       </div>
     </div>
   )
 }
+
+const StorageIconButton = memo(function StorageIconButton({
+  item,
+  x,
+  y,
+  metrics,
+  hideLabels,
+  bouncing,
+  dragging,
+  onHoverItemId,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onPointerCancel,
+  onContextMenu,
+  onItemClick,
+  onActivate,
+}: {
+  item: DesktopIconItem
+  x: number
+  y: number
+  metrics: StorageMetrics
+  hideLabels: boolean
+  bouncing: boolean
+  dragging: boolean
+  onHoverItemId: (id: string | null) => void
+  onPointerDown: (item: DesktopIconItem, event: React.PointerEvent<HTMLElement>) => void
+  onPointerMove: (event: React.PointerEvent<HTMLElement>) => void
+  onPointerUp: (item: DesktopIconItem, event: React.PointerEvent<HTMLElement>) => void
+  onPointerCancel: (event: React.PointerEvent<HTMLElement>) => void
+  onContextMenu: (item: DesktopIconItem, event: React.MouseEvent<HTMLElement>) => void
+  onItemClick: (item: DesktopIconItem) => void
+  onActivate: (item: DesktopIconItem) => void
+}) {
+  return (
+    <motion.button
+      type="button"
+      data-desktop-icon-action
+      aria-label={item.name}
+      onMouseEnter={hideLabels ? () => onHoverItemId(item.id) : undefined}
+      onMouseLeave={hideLabels ? () => onHoverItemId(null) : undefined}
+      onPointerDown={(event) => onPointerDown(item, event)}
+      onPointerMove={onPointerMove}
+      onPointerUp={(event) => {
+        if (hideLabels) onHoverItemId(null)
+        onPointerUp(item, event)
+      }}
+      onPointerCancel={(event) => {
+        if (hideLabels) onHoverItemId(null)
+        onPointerCancel(event)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        event.stopPropagation()
+        onActivate(item)
+      }}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.detail !== 0 || event.currentTarget.dataset.nativeIconClick !== 'true') return
+        onItemClick(item)
+      }}
+      onContextMenu={(event) => onContextMenu(item, event)}
+      initial={{ opacity: 0, scale: 0.82 }}
+      animate={{
+        opacity: 1,
+        scale: bouncing ? ICON_LAUNCH_SCALE_KEYFRAMES : dragging ? 1.08 : 1,
+        left: x,
+        top: y,
+      }}
+      exit={{ opacity: 0, scale: 0.82 }}
+      transition={{
+        type: 'spring',
+        stiffness: 420,
+        damping: 32,
+        scale: bouncing
+          ? { duration: ICON_LAUNCH_SCALE_DURATION_SECONDS, ease: ICON_LAUNCH_SCALE_EASE }
+          : undefined,
+      }}
+      style={{
+        ...iconButtonBase,
+        position: 'absolute',
+        width: metrics.cellWidth,
+        height: metrics.cellHeight,
+        justifyContent: hideLabels ? 'center' : 'flex-start',
+      }}
+    >
+      <IconImage item={item} size={metrics.iconSize} />
+      {!hideLabels && <IconLabel name={item.name} fontSize={metrics.labelFontSize} marginTop={metrics.labelMarginTop} />}
+    </motion.button>
+  )
+})
 
 function StorageHoverLabel({
   item,
@@ -1035,6 +1109,7 @@ function StorageTitleBar({ title }: { title: string }) {
 function IconDockSurface({
   items,
   height,
+  widgetX,
   hoverIndex,
   appearance,
   disableMagnify,
@@ -1053,6 +1128,7 @@ function IconDockSurface({
 }: {
   items: DesktopIconItem[]
   height: number
+  widgetX: number
   hoverIndex: number | null
   appearance: DockAppearance
   disableMagnify: boolean
@@ -1069,8 +1145,33 @@ function IconDockSurface({
   onActivate: (item: DesktopIconItem) => void
   onSystemAction: (action: DockSystemActionId) => void
 }) {
+  const surfaceRef = useRef<HTMLDivElement>(null)
+  const slotCentersRef = useRef<Map<string, number>>(new Map())
   const mouseX = useMotionValue(Number.POSITIVE_INFINITY)
   const iconSize = getDockIconSize(height)
+
+  const measureSlotCenters = useCallback(() => {
+    const surface = surfaceRef.current
+    if (!surface) return
+    const nextCenters = new Map<string, number>()
+    const slots = surface.querySelectorAll<HTMLElement>('[data-dock-slot]')
+    for (const slot of slots) {
+      const key = slot.dataset.dockSlot
+      if (!key) continue
+      const rect = slot.getBoundingClientRect()
+      nextCenters.set(key, rect.left + rect.width / 2)
+    }
+    slotCentersRef.current = nextCenters
+  }, [])
+
+  useLayoutEffect(() => {
+    measureSlotCenters()
+  }, [appearance.chromeStyle, flipped, height, items, measureSlotCenters, widgetX])
+
+  useEffect(() => {
+    window.addEventListener('resize', measureSlotCenters)
+    return () => window.removeEventListener('resize', measureSlotCenters)
+  }, [measureSlotCenters])
 
   useEffect(() => {
     if (disableMagnify) mouseX.set(Number.POSITIVE_INFINITY)
@@ -1078,6 +1179,10 @@ function IconDockSurface({
 
   return (
     <div
+      ref={surfaceRef}
+      onMouseEnter={() => {
+        if (!disableMagnify) measureSlotCenters()
+      }}
       onMouseMove={(event) => {
         if (!disableMagnify) mouseX.set(event.clientX)
       }}
@@ -1100,6 +1205,7 @@ function IconDockSurface({
         <DockSystemButton
           key={action.id}
           action={action}
+          slotCentersRef={slotCentersRef}
           mouseX={mouseX}
           iconSize={iconSize}
           hoverScale={disableMagnify ? 1 : appearance.hoverScale}
@@ -1127,6 +1233,7 @@ function IconDockSurface({
             key={item.id}
             item={item}
             index={index}
+            slotCentersRef={slotCentersRef}
             mouseX={mouseX}
             iconSize={iconSize}
             hovered={hoverIndex === index}
@@ -1149,8 +1256,9 @@ function IconDockSurface({
   )
 }
 
-function DockSystemButton({
+const DockSystemButton = memo(function DockSystemButton({
   action,
+  slotCentersRef,
   mouseX,
   iconSize,
   hoverScale,
@@ -1159,6 +1267,7 @@ function DockSystemButton({
   onAction,
 }: {
   action: (typeof DOCK_SYSTEM_ACTIONS)[number]
+  slotCentersRef: MutableRefObject<Map<string, number>>
   mouseX: MotionValue<number>
   iconSize: number
   hoverScale: number
@@ -1167,10 +1276,13 @@ function DockSystemButton({
   onAction: (action: DockSystemActionId) => void
 }) {
   const ref = useRef<HTMLButtonElement>(null)
+  const slotKey = `sys:${action.id}`
   const [hovered, setHovered] = useState(false)
   const [launching, setLaunching] = useState(false)
   const distance = useTransform(mouseX, (value) => {
     if (!Number.isFinite(value)) return 9999
+    const cachedCenter = slotCentersRef.current.get(slotKey)
+    if (cachedCenter !== undefined) return value - cachedCenter
     const rect = ref.current?.getBoundingClientRect()
     if (!rect) return 9999
     return value - (rect.left + rect.width / 2)
@@ -1206,6 +1318,7 @@ function DockSystemButton({
       ref={ref}
       type="button"
       data-desktop-icon-action
+      data-dock-slot={slotKey}
       aria-label={action.label}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -1305,7 +1418,7 @@ function DockSystemButton({
       </DockLaunchOverlay>
     </motion.button>
   )
-}
+})
 
 function DockLaunchOverlay({
   active,
@@ -1385,7 +1498,15 @@ const DOCK_SYSTEM_ICON_MAP: Record<DockSystemActionId, string> = {
   desktop: toRendererPublicUrl('dock-icons/desktop.svg'),
 }
 
-function DockSystemIcon({ action, size, fluid = false }: { action: DockSystemActionId; size: number; fluid?: boolean }) {
+const DockSystemIcon = memo(function DockSystemIcon({
+  action,
+  size,
+  fluid = false,
+}: {
+  action: DockSystemActionId
+  size: number
+  fluid?: boolean
+}) {
   const iconSize = Math.round(size)
   return (
     <span
@@ -1402,12 +1523,13 @@ function DockSystemIcon({ action, size, fluid = false }: { action: DockSystemAct
       <img
         src={DOCK_SYSTEM_ICON_MAP[action]}
         alt=""
+        decoding="async"
         style={{ width: '100%', height: '100%', objectFit: 'contain' }}
         draggable={false}
       />
     </span>
   )
-}
+})
 
 function DockSystemReflection({ action, size, flipped }: { action: DockSystemActionId; size: number; flipped: boolean }) {
   const reflectionMask = flipped
@@ -1438,9 +1560,10 @@ function DockSystemReflection({ action, size, flipped }: { action: DockSystemAct
   )
 }
 
-function DockIconButton({
+const DockIconButton = memo(function DockIconButton({
   item,
   index,
+  slotCentersRef,
   mouseX,
   iconSize,
   hovered,
@@ -1459,6 +1582,7 @@ function DockIconButton({
 }: {
   item: DesktopIconItem
   index: number
+  slotCentersRef: MutableRefObject<Map<string, number>>
   mouseX: MotionValue<number>
   iconSize: number
   hovered: boolean
@@ -1476,8 +1600,11 @@ function DockIconButton({
   onActivate: (item: DesktopIconItem) => void
 }) {
   const ref = useRef<HTMLButtonElement>(null)
+  const slotKey = `item:${item.id}`
   const distance = useTransform(mouseX, (value) => {
     if (!Number.isFinite(value)) return 9999
+    const cachedCenter = slotCentersRef.current.get(slotKey)
+    if (cachedCenter !== undefined) return value - cachedCenter
     const rect = ref.current?.getBoundingClientRect()
     if (!rect) return 9999
     return value - (rect.left + rect.width / 2)
@@ -1508,6 +1635,7 @@ function DockIconButton({
       ref={ref}
       type="button"
       data-desktop-icon-action
+      data-dock-slot={slotKey}
       layout
       aria-label={item.name}
       onMouseEnter={() => onHoverIndex(index)}
@@ -1610,9 +1738,17 @@ function DockIconButton({
       </DockLaunchOverlay>
     </motion.button>
   )
-}
+})
 
-function IconImage({ item, size, fluid = false }: { item: DesktopIconItem; size: number; fluid?: boolean }) {
+const IconImage = memo(function IconImage({
+  item,
+  size,
+  fluid = false,
+}: {
+  item: DesktopIconItem
+  size: number
+  fluid?: boolean
+}) {
   const imageSize = Math.round(size)
   const hasIcon = Boolean(item.iconData)
   return (
@@ -1635,6 +1771,7 @@ function IconImage({ item, size, fluid = false }: { item: DesktopIconItem; size:
         <img
           src={item.iconData}
           alt=""
+          decoding="async"
           draggable={false}
           style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', imageRendering: 'auto' }}
         />
@@ -1647,7 +1784,7 @@ function IconImage({ item, size, fluid = false }: { item: DesktopIconItem; size:
       )}
     </span>
   )
-}
+})
 
 function DockIconReflection({ item, size, flipped }: { item: DesktopIconItem; size: number; flipped: boolean }) {
   const reflectionMask = flipped
@@ -1678,7 +1815,15 @@ function DockIconReflection({ item, size, flipped }: { item: DesktopIconItem; si
   )
 }
 
-function IconLabel({ name, fontSize, marginTop }: { name: string; fontSize: number; marginTop: number }) {
+const IconLabel = memo(function IconLabel({
+  name,
+  fontSize,
+  marginTop,
+}: {
+  name: string
+  fontSize: number
+  marginTop: number
+}) {
   return (
     <span
       style={{
@@ -1699,7 +1844,7 @@ function IconLabel({ name, fontSize, marginTop }: { name: string; fontSize: numb
       {name}
     </span>
   )
-}
+})
 
 function EmptyDropMark({ variant, topInset = 0 }: { variant: DesktopIconVariant; topInset?: number }) {
   return (
@@ -1736,7 +1881,7 @@ function EmptyDropMark({ variant, topInset = 0 }: { variant: DesktopIconVariant;
   )
 }
 
-function DockGlassBackground({
+const DockGlassBackground = memo(function DockGlassBackground({
   appearance,
   active,
   flipped,
@@ -1749,7 +1894,12 @@ function DockGlassBackground({
   const isTrapezoid = appearance.chromeStyle === 'trapezoid'
   return (
     <div style={dockChromeStyle(active, appearance, flipped)}>
-      <FrostedGlassBackground blurPx={appearance.blurPx} overlayColor={makeDockOverlay(appearance)} />
+      <FrostedGlassBackground
+        blurPx={appearance.blurPx}
+        overlayColor={makeDockOverlay(appearance)}
+        material={appearance.glassMaterial}
+        strongRefraction={!isTrapezoid}
+      />
       <div
         style={{
           position: 'absolute',
@@ -1763,7 +1913,7 @@ function DockGlassBackground({
       />
     </div>
   )
-}
+})
 
 const iconButtonBase: CSSProperties = {
   appearance: 'none',
@@ -1814,8 +1964,8 @@ function storageStyle(active: boolean, appearance: StorageAppearance | null): CS
     borderRadius,
     overflow: 'hidden',
     border: active ? '1px solid rgba(125,211,252,0.62)' : `1px solid ${alphaColor(tintColor, Math.max(0.12, tintStrength + 0.12))}`,
-    boxShadow: `0 20px 58px rgba(8,16,28,0.18), inset 0 1px 0 rgba(255,255,255,0.24), inset 0 0 0 999px ${alphaColor(tintColor, tintStrength * 0.18)}`,
-    background: alphaColor('#ffffff', Math.max(0.02, opacity * 0.55)),
+    boxShadow: '0 20px 58px rgba(8,16,28,0.18), inset 0 1px 0 rgba(255,255,255,0.24)',
+    background: `linear-gradient(145deg, ${alphaColor('#ffffff', Math.max(0.02, opacity * 0.55))}, ${alphaColor(tintColor, tintStrength * 0.18)})`,
   }
 }
 
@@ -1855,8 +2005,8 @@ function dockChromeStyle(active: boolean, appearance: DockAppearance, flipped: b
         : `1px solid ${alphaColor(appearance.tintColor, Math.max(0.16, appearance.tintStrength + 0.12))}`,
     boxShadow: isTrapezoid
       ? `0 ${flipped ? -12 : 12}px 26px rgba(8,16,28,0.18), inset 0 ${flipped ? 12 : -12}px 18px ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.5)}`
-      : `0 18px 48px rgba(8,16,28,0.17), inset 0 1px 0 rgba(255,255,255,0.23), inset 0 0 0 999px ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.12)}`,
-    background: alphaColor('#ffffff', appearance.opacity * 0.72),
+      : '0 18px 48px rgba(8,16,28,0.17), inset 0 1px 0 rgba(255,255,255,0.23)',
+    background: `linear-gradient(145deg, ${alphaColor('#ffffff', appearance.opacity * 0.72)}, ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.12)})`,
     pointerEvents: 'none',
   }
 }
@@ -1864,6 +2014,11 @@ function dockChromeStyle(active: boolean, appearance: DockAppearance, flipped: b
 function readItems(config?: Record<string, unknown>): DesktopIconItem[] {
   if (!config || !Array.isArray(config.items)) return []
   return config.items.filter(isDesktopIconItem)
+}
+
+function readOptionalGlassMaterial(value: unknown): GlassMaterial | undefined {
+  if (value === 'frosted' || value === 'liquid') return value
+  return undefined
 }
 
 function readStorageAppearance(config?: Record<string, unknown>): StorageAppearance {
@@ -1874,6 +2029,7 @@ function readStorageAppearance(config?: Record<string, unknown>): StorageAppeara
     blurPx: readConfigNumber(config?.storageBlur, STORAGE_DEFAULT_BLUR, 6, 32),
     chromeStyle: config?.storageStyle === 'titled' ? 'titled' : 'plain',
     title: typeof config?.storageTitle === 'string' ? config.storageTitle.slice(0, 32) : '图标收纳',
+    glassMaterial: readOptionalGlassMaterial(config?.storageGlassMaterial),
   }
 }
 
@@ -1886,6 +2042,7 @@ function readDockAppearance(config?: Record<string, unknown>): DockAppearance {
     chromeStyle: config?.dockStyle === 'trapezoid' ? 'trapezoid' : 'glass',
     showReflection: config?.dockReflection === true,
     hoverScale: readConfigNumber(config?.dockHoverScale, DOCK_DEFAULT_HOVER_SCALE, 1.1, 2.1),
+    glassMaterial: readOptionalGlassMaterial(config?.dockGlassMaterial),
   }
 }
 

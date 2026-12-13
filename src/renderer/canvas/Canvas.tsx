@@ -1,9 +1,9 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import type { WidgetInstance } from '@shared/types'
-import type { DesktopSceneLayoutPlan, PlannedSceneWidget } from '@shared/desktop-scene-layout'
+import type { GlassMaterial, WidgetInstance } from '@shared/types'
 import { renderWidget, hasFloatingToolbar, isFloatingType, isStretchFillType } from '../widgets'
 import { FloatingToolbar } from '../widgets/FloatingToolbar'
-import { DesktopInteractionEpochCtx, WidgetPosCtx } from './contexts'
+import { LiquidGlassFilterDefs } from '../widgets/LiquidGlassFilter'
+import { DesktopInteractionEpochCtx, GlassMaterialCtx, WidgetPosCtx } from './contexts'
 import { setWallpaperFrame } from './wallpaperFrameStore'
 import { CanvasPointerGate } from '@shared/canvas-pointer-gate'
 import { isCanvasInteractiveWidgetType, type CanvasHitRegion } from '@shared/canvas-hit-test'
@@ -393,7 +393,7 @@ export function Canvas() {
   const hydratedWidgetsRef = useRef(false)
   const knownWidgetIdsRef = useRef(new Set<string>())
   const entryTimersRef = useRef(new Map<string, number>())
-  const [scenePreview, setScenePreview] = useState<DesktopSceneLayoutPlan | null>(null)
+  const [glassMaterial, setGlassMaterial] = useState<GlassMaterial>('frosted')
   const [snapPreviews, setSnapPreviews] = useState<Array<{ id: string; x: number; y: number; w: number; h: number }>>(
     []
   )
@@ -471,11 +471,15 @@ export function Canvas() {
   useEffect(() => {
     const entryTimers = entryTimersRef.current
     window.canvasBridge?.getWidgets().then(syncWidgets)
+    window.canvasBridge?.getGlassMaterial?.().then((material) => {
+      if (material === 'liquid' || material === 'frosted') setGlassMaterial(material)
+    })
     const offSync = window.canvasBridge?.onSync(syncWidgets)
     const offFrame = window.canvasBridge?.onFrame(setWallpaperFrame)
+    const offGlass = window.canvasBridge?.onGlassMaterialChanged?.((material) => {
+      if (material === 'liquid' || material === 'frosted') setGlassMaterial(material)
+    })
     const offPointerOccluded = window.canvasBridge?.onPointerOccluded?.(setPointerOccluded)
-    const offScenePreview = window.canvasBridge?.onDesktopScenePreview((plan) => setScenePreview(plan))
-    const offScenePreviewClear = window.canvasBridge?.onDesktopScenePreviewClear(() => setScenePreview(null))
     const offPointerReset = window.canvasBridge?.onPointerReset(() => {
       // Native polling is authoritative when Windows steals focus before the
       // renderer receives pointerup. Reset every widget gesture, not only the
@@ -509,9 +513,8 @@ export function Canvas() {
     return () => {
       offSync?.()
       offFrame?.()
+      offGlass?.()
       offPointerOccluded?.()
-      offScenePreview?.()
-      offScenePreviewClear?.()
       offPointerReset?.()
       offOcclusion?.()
       for (const timer of entryTimers.values()) window.clearTimeout(timer)
@@ -695,25 +698,13 @@ export function Canvas() {
 
   useEffect(() => {
     const glassTypes = new Set([
-      'calendar', 'news', 'stocks', 'quicktools', 'sysmonitor', 'pet',
+      'calendar', 'news', 'stocks', 'quicktools', 'sysmonitor',
       'desktop-icons-box', 'desktop-icons-horizontal', 'desktop-icons-adaptive', 'desktop-icons-dock',
     ])
-    const demanded = widgets.some((widget) => {
-      if (!widget.enabled) return false
-      if (glassTypes.has(widget.type)) return true
-      return widget.type === 'generated-widget' && widget.config?.definition &&
-        typeof widget.config.definition === 'object' &&
-        (widget.config.definition as { theme?: unknown }).theme === 'glass'
-    })
+    const demanded = widgets.some((widget) => widget.enabled && glassTypes.has(widget.type))
     window.canvasBridge?.setWallpaperFrameDemand(demanded)
     return () => window.canvasBridge?.setWallpaperFrameDemand(false)
   }, [widgets])
-
-  useEffect(() => {
-    if (!scenePreview) return
-    const timer = window.setTimeout(() => setScenePreview(null), 60_000)
-    return () => window.clearTimeout(timer)
-  }, [scenePreview])
 
   useEffect(() => {
     window.canvasBridge?.setEditMode(editing)
@@ -746,8 +737,6 @@ export function Canvas() {
     },
     [editing, onBgClick]
   )
-
-  const previewHiddenIds = useMemo(() => new Set(scenePreview?.hiddenWidgetIds ?? []), [scenePreview])
 
   const updateWidgetConfig = useCallback((id: string, newConfig: Record<string, unknown>, options?: ConfigUpdateOptions) => {
     setWidgets((prev) => {
@@ -818,147 +807,54 @@ export function Canvas() {
   )
 
   return (
-    <DesktopInteractionEpochCtx.Provider value={interactionEpoch}>
-      <div style={{ width: '100%', height: '100%', position: 'relative' }} onClick={onBgClick} onContextMenu={onBgContextMenu}>
-        {widgets
-          .filter((w) => w.enabled)
-          .map((w, index) => (
-            <DraggableWidget
-              key={w.id}
-              widget={w}
-              editing={editing}
-              selected={selectedId === w.id}
-              entering={enteringIds.has(w.id)}
-              previewDimmed={previewHiddenIds.has(w.id)}
-              onSelect={() => {
-                if (editing) setSelectedId(w.id)
+    <GlassMaterialCtx.Provider value={glassMaterial}>
+      <DesktopInteractionEpochCtx.Provider value={interactionEpoch}>
+        <LiquidGlassFilterDefs />
+        <div style={{ width: '100%', height: '100%', position: 'relative' }} onClick={onBgClick} onContextMenu={onBgContextMenu}>
+          {widgets
+            .filter((w) => w.enabled)
+            .map((w, index) => (
+              <DraggableWidget
+                key={w.id}
+                widget={w}
+                editing={editing}
+                selected={selectedId === w.id}
+                entering={enteringIds.has(w.id)}
+                onSelect={() => {
+                  if (editing) setSelectedId(w.id)
+                }}
+                stackOrder={getWidgetStackOrder(w, index)}
+                onEnterEdit={() => setEditing(true)}
+                onUpdateConfig={(cfg, options) => updateWidgetConfig(w.id, cfg, options)}
+                onDelete={async () => {
+                  await window.canvasBridge?.removeWidget(w.id)
+                  window.requestAnimationFrame(() => reconcileLastPointer(true))
+                }}
+                onResolveCollisions={resolveCollisions}
+                onDragPreview={onDragPreview}
+              />
+            ))}
+          {/* 吸附预览虚线框 */}
+          {snapPreviews.map((p) => (
+            <div
+              key={`snap-${p.id}`}
+              style={{
+                position: 'absolute',
+                left: p.x,
+                top: p.y,
+                width: p.w,
+                height: p.h,
+                border: '2px dashed rgba(59,130,246,0.5)',
+                borderRadius: 16,
+                pointerEvents: 'none',
+                zIndex: 999,
+                transition: 'left 0.15s ease, top 0.15s ease',
               }}
-              stackOrder={getWidgetStackOrder(w, index)}
-              onEnterEdit={() => setEditing(true)}
-              onUpdateConfig={(cfg, options) => updateWidgetConfig(w.id, cfg, options)}
-              onDelete={async () => {
-                await window.canvasBridge?.removeWidget(w.id)
-                window.requestAnimationFrame(() => reconcileLastPointer(true))
-              }}
-              onResolveCollisions={resolveCollisions}
-              onDragPreview={onDragPreview}
             />
           ))}
-        {scenePreview && <DesktopScenePreviewLayer plan={scenePreview} />}
-        {/* 吸附预览虚线框 */}
-        {snapPreviews.map((p) => (
-          <div
-            key={`snap-${p.id}`}
-            style={{
-              position: 'absolute',
-              left: p.x,
-              top: p.y,
-              width: p.w,
-              height: p.h,
-              border: '2px dashed rgba(59,130,246,0.5)',
-              borderRadius: 16,
-              pointerEvents: 'none',
-              zIndex: 999,
-              transition: 'left 0.15s ease, top 0.15s ease',
-            }}
-          />
-        ))}
-      </div>
-    </DesktopInteractionEpochCtx.Provider>
-  )
-}
-
-function DesktopScenePreviewLayer({ plan }: { plan: DesktopSceneLayoutPlan }) {
-  const previewWidgets = plan.widgets.filter((widget) => !widget.persistent)
-  const score = plan.aestheticCheck.score
-  const ok = plan.aestheticCheck.ok
-
-  return (
-    <div
-      aria-hidden
-      style={{
-        position: 'absolute',
-        inset: 0,
-        pointerEvents: 'none',
-        zIndex: 850,
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          top: 24,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          maxWidth: 'min(680px, calc(100vw - 48px))',
-          padding: '9px 14px',
-          border: '1px solid rgba(255,255,255,0.36)',
-          borderRadius: 8,
-          background: 'rgba(15,23,42,0.58)',
-          color: '#fff',
-          fontSize: 12,
-          lineHeight: 1.35,
-          boxShadow: '0 12px 34px rgba(15,23,42,0.24)',
-          backdropFilter: 'blur(18px)',
-        }}
-      >
-        <strong style={{ fontSize: 13, fontWeight: 800 }}>{plan.sceneName}</strong>
-        <span style={{ opacity: 0.82 }}>{ok ? '美学检查通过' : '需要微调'}</span>
-        <span style={{ opacity: 0.72 }}>评分 {score}</span>
-      </div>
-      {previewWidgets.map((widget) => (
-        <DesktopScenePreviewGhost key={`${widget.id}-${widget.source}`} widget={widget} />
-      ))}
-    </div>
-  )
-}
-
-function DesktopScenePreviewGhost({ widget }: { widget: PlannedSceneWidget }) {
-  const label = widget.source === 'new' ? '新增' : '调整'
-  const isHero = widget.visualWeight === 'hero'
-
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: widget.rect.x,
-        top: widget.rect.y,
-        width: widget.rect.width,
-        height: widget.rect.height,
-        border: isHero ? '2px solid rgba(96,165,250,0.82)' : '1.5px dashed rgba(255,255,255,0.78)',
-        borderRadius: 8,
-        background: widget.material === 'transparent'
-          ? 'rgba(96,165,250,0.08)'
-          : 'rgba(248,250,252,0.14)',
-        boxShadow: isHero
-          ? '0 16px 46px rgba(37,99,235,0.22), inset 0 0 0 1px rgba(255,255,255,0.24)'
-          : '0 10px 28px rgba(15,23,42,0.16), inset 0 0 0 1px rgba(255,255,255,0.12)',
-        backdropFilter: widget.material === 'transparent' ? undefined : 'blur(10px)',
-      }}
-    >
-      <span
-        style={{
-          position: 'absolute',
-          left: 8,
-          top: 8,
-          display: 'inline-flex',
-          alignItems: 'center',
-          height: 22,
-          padding: '0 8px',
-          borderRadius: 8,
-          background: 'rgba(15,23,42,0.7)',
-          color: '#fff',
-          fontSize: 11,
-          fontWeight: 750,
-          lineHeight: '22px',
-          boxShadow: '0 4px 14px rgba(15,23,42,0.18)',
-        }}
-      >
-        {label} {widget.type}
-      </span>
-    </div>
+        </div>
+      </DesktopInteractionEpochCtx.Provider>
+    </GlassMaterialCtx.Provider>
   )
 }
 
@@ -967,7 +863,6 @@ const DraggableWidget = memo(function DraggableWidget({
   editing,
   selected,
   entering,
-  previewDimmed,
   stackOrder,
   onSelect,
   onEnterEdit,
@@ -980,7 +875,6 @@ const DraggableWidget = memo(function DraggableWidget({
   editing: boolean
   selected: boolean
   entering: boolean
-  previewDimmed?: boolean
   stackOrder: number
   onSelect: () => void
   onEnterEdit: () => void
@@ -1507,11 +1401,9 @@ const DraggableWidget = memo(function DraggableWidget({
         borderRadius: 16,
         pointerEvents: 'auto',
         cursor: editing || dragging ? (dragging ? 'grabbing' : 'grab') : 'default',
-        opacity: previewDimmed ? 0.34 : 1,
         zIndex: stackOrder,
-        filter: previewDimmed ? 'saturate(0.65) blur(0.2px)' : undefined,
         transition:
-          isActive || styleChanging ? 'none' : 'left 0.25s ease, top 0.25s ease, width 0.2s ease, height 0.2s ease, opacity 0.2s ease, filter 0.2s ease',
+          isActive || styleChanging ? 'none' : 'left 0.25s ease, top 0.25s ease, width 0.2s ease, height 0.2s ease',
         touchAction: 'none',
       }}
     >
@@ -1622,7 +1514,6 @@ const DraggableWidget = memo(function DraggableWidget({
   previous.editing === next.editing &&
   previous.selected === next.selected &&
   previous.entering === next.entering &&
-  previous.previewDimmed === next.previewDimmed &&
   previous.stackOrder === next.stackOrder
 ))
 

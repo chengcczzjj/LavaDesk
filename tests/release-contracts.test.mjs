@@ -222,6 +222,22 @@ test('Windows release workflow verifies assets before publishing and never overw
   assert.match(verifier, /manifest\.sha512 === sha512/)
   assert.match(verifier, /entry\?\.size === installerStat\.size/)
   assert.match(verifier, /packagedJson\.version === version/)
-  // Every window the app opens must be inside the package, including the quick chat.
-  for (const entry of ['main-ui', 'wallpaper', 'canvas', 'quick-chat']) assert.match(verifier, new RegExp(`'/out/renderer/${entry}/index\\.html'`))
+  // Every window the app opens must be inside the package.
+  for (const entry of ['main-ui', 'wallpaper', 'canvas']) assert.match(verifier, new RegExp(`'/out/renderer/${entry}/index\\.html'`))
+  assert.doesNotMatch(verifier, /quick-chat/)
+})
+
+test('liquid glass refraction and Dock slot-center caching preserve performance invariants', async () => {
+  const filterSource = await readFile(new URL('../src/renderer/widgets/LiquidGlassFilter.tsx', import.meta.url), 'utf8')
+  const glassSource = await readFile(new URL('../src/renderer/widgets/FrostedGlassBackground.tsx', import.meta.url), 'utf8')
+  const dockSource = await readFile(new URL('../src/renderer/widgets/DesktopIcons/DesktopIcons.tsx', import.meta.url), 'utf8')
+
+  assert.match(filterSource, /LIQUID_GLASS_FILTER_ID = 'lavadesk-liquid-glass'/)
+  assert.match(filterSource, /LIQUID_GLASS_STRONG_FILTER_ID = 'lavadesk-liquid-glass-strong'/)
+  assert.match(filterSource, /feDisplacementMap/)
+  assert.match(glassSource, /material\?: GlassMaterial/)
+  assert.match(glassSource, /LIQUID_BLEED_PX = 12/)
+  assert.match(dockSource, /slotCentersRef/)
+  assert.match(dockSource, /measureSlotCenters/)
+  assert.doesNotMatch(dockSource, /inset 0 0 0 999px/)
 })

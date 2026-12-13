@@ -30,6 +30,7 @@ import {
   refreshWallpaperBounds,
 } from '../windows/wallpaperWindow'
 import { refreshCanvasBounds, refreshCanvasZOrder, getCanvasWindow, isDesktopOccluded } from '../windows/canvasWindow'
+import * as displayLayout from '../windows/displayLayout'
 import {
   getDisplayDescriptors,
   WALLPAPER_DISPLAY_SCHEMA_VERSION,
@@ -424,6 +425,7 @@ async function commitWallpaperDisplay(
     }
     if (store.get('wallpaper').current?.id !== current?.id) await loadWidgetsForWallpaper(current?.id)
     store.set({ wallpaper: { ...store.get('wallpaper'), current }, wallpaperDisplay: settings })
+    displayLayout.invalidateWallpaperDisplayModeCache?.()
     ensureWidgetCoordinateOrigin()
     refreshWallpaperBounds()
     refreshCanvasBounds()
@@ -491,65 +493,17 @@ async function applyWallpaperItem(item: WallpaperItem, target: WallpaperApplyTar
   if (wallpaperFrameDemanded) startMainCapture()
 }
 
-// ─── AI companion helpers: same queue, validation and usage locks as the UI ───
-
-export function listWallpapersForTool(): Promise<WallpaperItem[]> {
-  return listAllWallpapers()
-}
-
-export function getWallpaperStateForTool(): { current?: WallpaperItem; mode: WallpaperDisplayMode; assignments: Record<string, string> } {
-  const settings = store.get('wallpaperDisplay')
-  return {
-    current: store.get('wallpaper')?.current,
-    mode: normalizeWallpaperDisplayMode(settings?.mode),
-    assignments: { ...(settings?.assignments ?? {}) },
-  }
-}
-
-export async function applyWallpaperForTool(wallpaperId: string, target: WallpaperApplyTarget = 'current'): Promise<{ ok: boolean; item?: WallpaperItem; error?: string }> {
-  return withWallpaperChange(async () => {
-    const item = (await listAllWallpapers()).find((entry) => entry.id === wallpaperId)
-    if (!item) return { ok: false, error: 'wallpaper-not-found' }
-    await applyWallpaperItem(item, target)
-    return { ok: true, item: store.get('wallpaper')?.current?.id === item.id ? store.get('wallpaper').current : item }
-  })
-}
-
-/** Put back an earlier wallpaper + display layout (AI undo). */
-export async function restoreWallpaperLayoutForTool(layout: { wallpaperId: string | null; displayMode: WallpaperDisplayMode; assignments: Record<string, string> }): Promise<{ ok: boolean; error?: string }> {
-  return withWallpaperChange(async () => {
-    const catalog = await listAllWallpapers()
-    const item = layout.wallpaperId ? catalog.find((entry) => entry.id === layout.wallpaperId) : undefined
-    if (layout.wallpaperId && !item) return { ok: false, error: '原来的壁纸已经不在了，没法切回去。' }
-    const assignments = Object.fromEntries(Object.entries(layout.assignments).filter(([, id]) => catalog.some((entry) => entry.id === id)))
-    await commitWallpaperDisplay({ ...store.get('wallpaperDisplay'), mode: layout.displayMode, assignments, userConfigured: true }, item)
-    resetWallpaperFrameWatchdog()
-    if (wallpaperFrameDemanded) startMainCapture()
-    return { ok: true }
-  })
-}
-
-export async function updateWallpaperSettingsForTool(wallpaperId: string, settings: WallpaperSettings): Promise<{ ok: boolean; error?: string }> {
-  const patch = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)) as WallpaperSettings
-  const parsed = wallpaperSettingsSchema.safeParse(patch)
-  if (!parsed.success) return { ok: false, error: parsed.error.issues.map((issue) => issue.message).join('; ') }
-  await queueWallpaperSettings(wallpaperId, parsed.data)
-  return { ok: true }
-}
-
-export async function setWallpaperDisplayModeForTool(mode: WallpaperDisplayMode): Promise<WallpaperDisplaySettings> {
-  return withWallpaperChange(async () => {
-    await commitWallpaperDisplay({ ...store.get('wallpaperDisplay'), mode, schemaVersion: WALLPAPER_DISPLAY_SCHEMA_VERSION, userConfigured: true })
-    return getWallpaperDisplaySettings()
-  })
-}
-
 async function broadcastWallpaperDisplayLayout(snapshot?: WallpaperItem[]): Promise<void> {
   const catalog = snapshot ?? await listAllWallpapers()
+  activeDisplayMediaTypes.clear()
   for (const win of getWallpaperWindows()) {
     const layout = await buildWallpaperDisplayLayout(win.webContents.id, catalog)
     if (layout) {
       const item = layout.displays[0]?.item
+      const target = getWallpaperWindowTarget(win.webContents.id)
+      if (target?.displayKey && item?.type) {
+        activeDisplayMediaTypes.set(target.displayKey, item.type)
+      }
       win.webContents.setAudioMuted(layout.playback?.audioEnabled === false || item?.settings?.volume === 0)
       safeSendToWindow(win, IPC.WALLPAPER_DISPLAY_LAYOUT, layout)
     }
@@ -560,7 +514,7 @@ async function listRemoteWallpapers(): Promise<WallpaperItem[]> {
   return listWallpapersFromRoot(getRemoteWallpapersRoot(), { idPrefix: 'remote', label: '在线壁纸', mutable: true })
 }
 
-async function listAllWallpapers(): Promise<WallpaperItem[]> {
+export async function listAllWallpapers(): Promise<WallpaperItem[]> {
   const [builtin, user, remote] = await Promise.all([
     listBuiltinWallpapers(),
     listUserWallpapers(),
@@ -569,19 +523,39 @@ async function listAllWallpapers(): Promise<WallpaperItem[]> {
   return [...builtin, ...user, ...remote]
 }
 
-// ─── 壁纸帧捕获（用于组件毛玻璃效果）───
-// video/image 类型由壁纸渲染进程 canvas 抽帧，通过 IPC 中转
-// web 类型与渲染端断帧场景由主进程 capturePage 兜底
+// ─── 壁纸帧捕获（用于组件毛玻璃与液态玻璃效果）───
+// video/image 类型由壁纸渲染进程 canvas 抽帧，通过 IPC 中转；
+// 静态 image 壁纸交付有效帧后自动停表，避免主进程重复 capturePage 抽帧消耗 GPU/CPU；
+// web 类型与视频断帧场景由主进程 capturePage 兜底。
 let captureTimer: ReturnType<typeof setInterval> | null = null
 const captureInFlight = new Set<string>()
 let wallpaperFrameDemanded = false
 const lastRendererFrameAt = new Map<string, number>()
 const rendererFrameSeen = new Set<string>()
 const fallbackCaptureActive = new Set<string>()
+const activeDisplayMediaTypes = new Map<string, WallpaperItem['type']>()
+const staticImageFrameDelivered = new Set<string>()
 const RENDERER_FRAME_STALE_MS = 1_250
+
+function allWallpaperSurfacesSatisfiedStatic(): boolean {
+  const windows = getWallpaperWindows()
+  if (windows.length === 0) return false
+  for (const wp of windows) {
+    if (wp.isDestroyed() || wp.webContents.isDestroyed()) continue
+    const target = getWallpaperWindowTarget(wp.webContents.id)
+    if (!target?.displayKey) return false
+    if (activeDisplayMediaTypes.get(target.displayKey) !== 'image') return false
+    if (!staticImageFrameDelivered.has(target.displayKey)) return false
+  }
+  return true
+}
 
 async function captureWallpaperFrameFallback(): Promise<void> {
   if (!wallpaperFrameDemanded || isDesktopOccluded()) return
+  if (allWallpaperSurfacesSatisfiedStatic()) {
+    stopMainCapture()
+    return
+  }
   const canvas = getCanvasWindow()
   if (!canvas || canvas.isDestroyed() || canvas.webContents.isDestroyed()) return
 
@@ -589,6 +563,8 @@ async function captureWallpaperFrameFallback(): Promise<void> {
     if (wp.isDestroyed() || wp.webContents.isDestroyed()) continue
     const target = getWallpaperWindowTarget(wp.webContents.id)
     if (!target?.displayKey || captureInFlight.has(target.displayKey)) continue
+    const mediaType = activeDisplayMediaTypes.get(target.displayKey)
+    if (mediaType === 'image' && staticImageFrameDelivered.has(target.displayKey)) continue
     if (Date.now() - (lastRendererFrameAt.get(target.displayKey) ?? 0) < RENDERER_FRAME_STALE_MS) continue
     if (!fallbackCaptureActive.has(target.displayKey)) {
       fallbackCaptureActive.add(target.displayKey)
@@ -607,12 +583,18 @@ async function captureWallpaperFrameFallback(): Promise<void> {
         bounds: { ...target.bounds },
         data,
       }
-      safeSendToWindow(canvas, IPC.WALLPAPER_FRAME, payload)
+      if (safeSendToWindow(canvas, IPC.WALLPAPER_FRAME, payload) && mediaType === 'image') {
+        staticImageFrameDelivered.add(target.displayKey)
+      }
     } catch {
       // capturePage can fail while a window or frame is being replaced.
     } finally {
       captureInFlight.delete(target.displayKey)
     }
+  }
+
+  if (allWallpaperSurfacesSatisfiedStatic()) {
+    stopMainCapture()
   }
 }
 
@@ -621,6 +603,7 @@ function resetWallpaperFrameWatchdog(): void {
   lastRendererFrameAt.clear()
   rendererFrameSeen.clear()
   fallbackCaptureActive.clear()
+  staticImageFrameDelivered.clear()
   for (const win of getWallpaperWindows()) {
     const target = getWallpaperWindowTarget(win.webContents.id)
     if (target?.displayKey) lastRendererFrameAt.set(target.displayKey, now)
@@ -628,7 +611,7 @@ function resetWallpaperFrameWatchdog(): void {
 }
 
 function startMainCapture(): void {
-  if (!wallpaperFrameDemanded || captureTimer) return
+  if (!wallpaperFrameDemanded || captureTimer || allWallpaperSurfacesSatisfiedStatic()) return
   void captureWallpaperFrameFallback()
   captureTimer = setInterval(() => void captureWallpaperFrameFallback(), 250)
 }
@@ -711,7 +694,12 @@ export function registerWallpaperIpc(): void {
       bounds: { ...target.bounds },
       data,
     }
-    safeSendToWindow(canvas, IPC.WALLPAPER_FRAME, payload)
+    if (safeSendToWindow(canvas, IPC.WALLPAPER_FRAME, payload)) {
+      if (activeDisplayMediaTypes.get(target.displayKey) === 'image') {
+        staticImageFrameDelivered.add(target.displayKey)
+        if (allWallpaperSurfacesSatisfiedStatic()) stopMainCapture()
+      }
+    }
   })
 
   ipcMain.on(IPC.WALLPAPER_CAPTURE_DEMAND, (event, enabled: boolean) => {

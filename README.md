@@ -1,24 +1,24 @@
 # LavaDesk
 
-Windows 桌面 AI 伴侣应用：动态壁纸、桌面组件、AI 对话与像素桌宠。原名灵月桌面（LingyueDesk），1.2.0 起改名 LavaDesk，与 [LavaTranslate](https://github.com/chengcczzjj/LavaTranslate)、[LavaNotes](https://github.com/chengcczzjj/LavaNotes) 同属 Lava 系列；AI 伴侣的名字仍是“灵月”。
+轻量高性能的 Windows 动态壁纸与桌面组件软件：支持视频/网页/静态壁纸、多显示器独立布局、经典毛玻璃与曲面光学折射液态玻璃桌面组件，以及桌面图标收纳袋与 Dock。原名灵月桌面（LingyueDesk），1.2.0 起改名 LavaDesk，与 [LavaTranslate](https://github.com/chengcczzjj/LavaTranslate)、[LavaNotes](https://github.com/chengcczzjj/LavaNotes) 同属 Lava 系列。
 
 ## 便签：LavaNotes
 
-桌面便签已拆分为独立开源软件 [LavaNotes](https://github.com/chengcczzjj/LavaNotes)：每张便签是一个透明纸张窗口，可插入图片和表格、右下角缩放，还能钉在桌面上（显示桌面、最小化全部窗口都不会收起）。LavaDesk 的“小组件 > 便签”页面会检测 LavaNotes：已安装就直接新建/打开，未安装则提示下载。AI 伴侣通过 `lavanotes://` 协议唤起它。旧版内置便利贴不再显示，升级时其数据会在本机备份到数据目录的 `legacy-sticky-notes/`。
+桌面便签已拆分为独立开源软件 [LavaNotes](https://github.com/chengcczzjj/LavaNotes)：每张便签是一个透明纸张窗口，可插入图片和表格、右下角缩放，还能钉在桌面上（显示桌面、最小化全部窗口都不会收起）。LavaDesk 的“小组件 > 便签”页面与快捷工具组件会检测 `lavanotes://` 协议：已安装就直接新建/打开，未安装则提示下载。旧版内置便利贴不再显示，升级时其数据会在本机备份到数据目录的 `legacy-sticky-notes/`。
 
 ## 从灵月桌面升级
 
 LavaDesk 的安装标识、可执行文件和数据目录都已改名（`com.lavadesk.app`、`LavaDesk.exe`、`%APPDATA%\LavaDesk`），因此是一个新安装的应用，不会覆盖旧版。安装后首次启动时：
 
-1. 如果旧版 `LingyueDesk.exe` 正在运行，LavaDesk 会先关闭它（数据库文件需要释放）。
-2. 把 `%APPDATA%\lingyue-desk` 复制到 `%APPDATA%\LavaDesk`（跳过 Chromium 缓存），`lingyue-config.json`、`lingyue-memory.db` 等改为 `lavadesk-*` 文件名，并改写 JSON 里指向旧目录的绝对路径（例如图标收纳中的桌面快捷方式）。
+1. 如果旧版 `LingyueDesk.exe` 正在运行，LavaDesk 会先关闭它。
+2. 把 `%APPDATA%\lingyue-desk` 复制到 `%APPDATA%\LavaDesk`（跳过 Chromium 缓存），`lingyue-config.json` 等改为 `lavadesk-*` 文件名，并改写 JSON 里指向旧目录的绝对路径（例如图标收纳中的桌面快捷方式）。
 3. 取消旧版的开机启动，并询问是否卸载旧版。旧数据目录保持原样作为备份，确认无误后可手动删除。
 
 迁移结果记录在 `%APPDATA%\LavaDesk\.lavadesk-migration.json`；迁移逻辑见 [legacyUserDataCore.ts](src/main/runtime/legacyUserDataCore.ts)。
 
 ## 技术栈
 
-Electron + React 19 + TypeScript + Vite (electron-vite) + Tailwind CSS v4 + Zustand + electron-store + electron-builder。
+Electron + React 19 + TypeScript + Vite (electron-vite) + Tailwind CSS v4 + Framer Motion + electron-store + electron-builder。
 
 ## 开发
 
@@ -42,7 +42,7 @@ npm test               # 标准验证：typecheck + lint:check + test:unit
 npm run build:check    # electron-vite 生产构建检查
 ```
 
-`npm test` 还会运行 `tests/` 中的共享契约、发布配置、IPC、安全 preload、Agent 与生成组件回归测试。当前尚未接入完整 E2E 套件。
+`npm test` 会运行 `tests/` 中的共享契约、发布配置、IPC、安全 preload、多屏壁纸与液态玻璃/Dock 回归测试。当前尚未接入完整 E2E 套件。
 
 ## Agent / Codex 开发
 
