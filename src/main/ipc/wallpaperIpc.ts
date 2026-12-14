@@ -530,6 +530,7 @@ export async function listAllWallpapers(): Promise<WallpaperItem[]> {
 let captureTimer: ReturnType<typeof setInterval> | null = null
 const captureInFlight = new Set<string>()
 let wallpaperFrameDemanded = false
+let wallpaperLiquidDemanded = false
 const lastRendererFrameAt = new Map<string, number>()
 const rendererFrameSeen = new Set<string>()
 const fallbackCaptureActive = new Set<string>()
@@ -574,10 +575,10 @@ async function captureWallpaperFrameFallback(): Promise<void> {
     captureInFlight.add(target.displayKey)
     try {
       const img = await wp.webContents.capturePage()
-      const width = 768
+      const width = wallpaperLiquidDemanded ? 1280 : 768
       const height = Math.max(1, Math.round(width * target.bounds.height / Math.max(1, target.bounds.width)))
       const resized = img.resize({ width, height, quality: 'good' })
-      const data = `data:image/jpeg;base64,${resized.toJPEG(48).toString('base64')}`
+      const data = `data:image/jpeg;base64,${resized.toJPEG(wallpaperLiquidDemanded ? 74 : 48).toString('base64')}`
       const payload: WallpaperFramePayload = {
         displayKey: target.displayKey,
         bounds: { ...target.bounds },
@@ -613,7 +614,7 @@ function resetWallpaperFrameWatchdog(): void {
 function startMainCapture(): void {
   if (!wallpaperFrameDemanded || captureTimer || allWallpaperSurfacesSatisfiedStatic()) return
   void captureWallpaperFrameFallback()
-  captureTimer = setInterval(() => void captureWallpaperFrameFallback(), 250)
+  captureTimer = setInterval(() => void captureWallpaperFrameFallback(), wallpaperLiquidDemanded ? 100 : 250)
 }
 
 function stopMainCapture(): void {
@@ -702,14 +703,18 @@ export function registerWallpaperIpc(): void {
     }
   })
 
-  ipcMain.on(IPC.WALLPAPER_CAPTURE_DEMAND, (event, enabled: boolean) => {
+  ipcMain.on(IPC.WALLPAPER_CAPTURE_DEMAND, (event, enabled: boolean, liquidActive?: boolean) => {
     if (event.sender.id !== getCanvasWindow()?.webContents.id || typeof enabled !== 'boolean') return
+    const nextLiquid = enabled && liquidActive === true
+    const qualityChanged = nextLiquid !== wallpaperLiquidDemanded
     wallpaperFrameDemanded = enabled
-    sendToWallpaperWindows(IPC.WALLPAPER_CAPTURE_DEMAND, enabled)
+    wallpaperLiquidDemanded = nextLiquid
+    sendToWallpaperWindows(IPC.WALLPAPER_CAPTURE_DEMAND, enabled, wallpaperLiquidDemanded)
     if (!enabled) {
       stopMainCapture()
       resetWallpaperFrameWatchdog()
     } else {
+      if (qualityChanged) stopMainCapture()
       resetWallpaperFrameWatchdog()
       startMainCapture()
     }
@@ -726,7 +731,7 @@ export function registerWallpaperIpc(): void {
     if (payload?.source && payload.source !== expected.source) return
     const senderWindow = getWallpaperWindows().find((win) => win.webContents.id === _e.sender.id)
     if (!senderWindow) return
-    safeSendToWindow(senderWindow, IPC.WALLPAPER_CAPTURE_DEMAND, wallpaperFrameDemanded)
+    safeSendToWindow(senderWindow, IPC.WALLPAPER_CAPTURE_DEMAND, wallpaperFrameDemanded, wallpaperLiquidDemanded)
     const target = getWallpaperWindowTarget(_e.sender.id)
     if (target?.displayKey) lastRendererFrameAt.set(target.displayKey, Date.now())
     // READY may arrive after the edge-triggered occlusion event, so always resync it.

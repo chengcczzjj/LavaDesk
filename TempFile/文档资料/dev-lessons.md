@@ -60,14 +60,13 @@
 - 代码：[widget-order.ts](../../src/shared/widget-order.ts)、[widgetIpc.ts](../../src/main/ipc/widgetIpc.ts)。测试：[shared-contracts.test.mjs](../../tests/shared-contracts.test.mjs)。
 - 来源：2026-04-26 视觉尺寸、08-16 便利贴重做、08-30 显式层级、10-07 便签拆分。
 
-## L07 毛玻璃与液态玻璃管线：逐屏采样、静态壁纸停表与边缘光学折射
+## L07 毛玻璃与液态玻璃管线：双缓冲零闪烁换帧、静态壁纸停表与 WebGL2 光学折射
 
-- 适用：壁纸抽帧、模糊、液态玻璃曲面折射、常驻 CPU/GPU 和 React 重渲染。
-- 根因：透明窗口 `backdrop-filter` 不能代替另一个壁纸窗口的像素采样；将每帧图像作为 React 状态广播会扩大渲染开销；静态图片壁纸在渲染端 1.5s 停表后若主进程 watchdog 仍判定“断帧”，会导致主进程 `capturePage` 永久 4fps 抽帧泄漏。
-- 当前约束：逐显示器传输帧和边界，复用离屏 Canvas 前清理，帧更新直接更新 `<img>` DOM 而不触发 React 提交；静态 `image` 壁纸交付有效帧后主进程 `captureTimer` 立即停表，动态 `video`/`web` 壁纸保留 watchdog 兜底。液态玻璃通过单例 SVG `<feDisplacementMap>`（程序化 256×256 斯涅尔凸透镜边缘法线贴图）+ 12px 溢出采样视口 + 菲涅尔对角棱镜高光实现，不新增额外帧捕获通道。
-- 代码：[wallpaperFrameStore.ts](../../src/renderer/canvas/wallpaperFrameStore.ts)、[FrostedGlassBackground.tsx](../../src/renderer/widgets/FrostedGlassBackground.tsx)、[LiquidGlassFilter.tsx](../../src/renderer/widgets/LiquidGlassFilter.tsx)、[wallpaperIpc.ts](../../src/main/ipc/wallpaperIpc.ts)。测试：[release-contracts.test.mjs](../../tests/release-contracts.test.mjs)、[desktop-ipc-regressions.test.mjs](../../tests/desktop-ipc-regressions.test.mjs)。
-- 验证：用户要求经典毛玻璃视觉不变时保留分辨率、频率、质量、模糊和裁切；液态玻璃重点检查圆角边缘对动态壁纸的折射偏移与文字可读性。
-- 来源：2026-08-01 跨窗口采样、08-16 帧管线等价验证、09-04 逐屏帧、12-13 静态壁纸停表与液态玻璃折射材质。
+- 适用：透明窗口壁纸抽帧、双缓冲毛玻璃、苹果液态玻璃曲面折射与色散、常驻 CPU/GPU 开销。
+- 根因：透明窗口 `backdrop-filter` 不能代替另一个壁纸窗口的像素采样；在透明窗口内的实时换帧 `<img>` 上使用 `decoding="async"` 会在每次 `image.src = frame` 时先清空当前已绘制位图、等待后台 JPEG 解码，导致每帧交替漏出底层高清壁纸窗口与模糊图而剧烈频闪；拉伸固定方形 SVG `<feDisplacementMap>` 在宽扁 Dock（8:1）上会导致圆角严重变形，且非单调内拉位移（$\det J < 0$）会造成边缘图像翻转折叠成孤立气泡；静态图片壁纸若主进程 watchdog 持续判定“断帧”会引发 4fps `capturePage` 抽帧泄漏。
+- 当前约束：逐显示器传输帧和边界，静态 `image` 壁纸交付有效帧后主进程 `captureTimer` 立即停表。经典毛玻璃（`frosted`）严禁 `decoding="async"`，采用双缓冲 ping-pong `<img>` 在隐藏后备层完成 `image.decode()` 后原子提升层级、并在下一帧 `requestAnimationFrame` 才隐藏旧前景层，保持 768p / 4fps 低开销且彻底零闪烁。液态玻璃（`liquid`）由单例 WebGL2 物理着色器 [liquidGlassRenderer.ts](../../src/renderer/widgets/liquidGlassRenderer.ts) 按组件真实像素尺寸与圆角半径计算 `sdRoundedBox`、四阶超椭圆凸曲面法线、严格单调外扩压缩折射（$\det J > 1$）、三波长 RGB 色散、13-tap 空间可变微扩散（边缘锐利折射、中心丝滑可读）与各向异性菲涅尔边缘高光，经 `ctx2d.globalCompositeOperation = 'copy'` 原子写入 `<canvas>`；仅当存在可见液态玻璃组件时抽帧自动升至 1280p / 15fps，且 `wallpaperFrameStore` 直接复用 `ImageBitmap` 上传 GPU 并将 2D 毛玻璃 JPEG 重编码节流至 `>= 220ms`。
+- 代码：[wallpaperFrameStore.ts](../../src/renderer/canvas/wallpaperFrameStore.ts)、[FrostedGlassBackground.tsx](../../src/renderer/widgets/FrostedGlassBackground.tsx)、[liquidGlassRenderer.ts](../../src/renderer/widgets/liquidGlassRenderer.ts)、[wallpaperIpc.ts](../../src/main/ipc/wallpaperIpc.ts)、[Wallpaper.tsx](../../src/renderer/wallpaper/Wallpaper.tsx)。测试：[release-contracts.test.mjs](../../tests/release-contracts.test.mjs)、[desktop-ipc-regressions.test.mjs](../../tests/desktop-ipc-regressions.test.mjs)。
+- 替代关系：2026-12-14 以双缓冲 `<img>` + 单例 WebGL2 逐像素超椭圆折射/色散着色器替代 12-13 的 `decoding="async"` 单 `<img>` 与 256×256 拉伸 SVG `<feDisplacementMap>` 方案。
 
 ## L08 桌面图标与 Dock：文件安全、Shell 语义、槽位中心缓存与按需悬停
 

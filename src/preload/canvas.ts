@@ -114,8 +114,8 @@ const api = {
     ipcRenderer.on(IPC.WALLPAPER_FRAME, handler)
     return () => ipcRenderer.off(IPC.WALLPAPER_FRAME, handler)
   },
-  setWallpaperFrameDemand: (enabled: boolean): void => {
-    ipcRenderer.send(IPC.WALLPAPER_CAPTURE_DEMAND, enabled)
+  setWallpaperFrameDemand: (enabled: boolean, liquidActive = false): void => {
+    ipcRenderer.send(IPC.WALLPAPER_CAPTURE_DEMAND, enabled, liquidActive)
   },
   /** 获取热搜新闻 */
   fetchNews: (source: string, maxItems: number): Promise<NewsItem[]> =>

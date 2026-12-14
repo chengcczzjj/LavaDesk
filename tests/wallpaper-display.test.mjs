@@ -197,7 +197,7 @@ test('native attachment and glass capture keep monitor-local runtime contracts',
   assert.match(attachSource, /\(style \| WS_CHILD\) & ~WS_POPUP/)
   assert.match(attachSource, /ScreenToClient\(parent, parentPoint\)/)
   assert.match(wallpaperIpcSource, /if \(!isWallpaperWebContents\(_e\.sender\.id\)\) return/)
-  assert.match(wallpaperIpcSource, /sendToWallpaperWindows\(IPC\.WALLPAPER_CAPTURE_DEMAND, enabled\)/)
+  assert.match(wallpaperIpcSource, /sendToWallpaperWindows\(IPC\.WALLPAPER_CAPTURE_DEMAND, enabled(?:, wallpaperLiquidDemanded)?\)/)
   assert.match(wallpaperIpcSource, /const payload: WallpaperFramePayload = \{[\s\S]{0,180}displayKey: target\.displayKey/)
   assert.match(wallpaperRendererSource, /layout\?\.displays\[0\]\?\.localBounds/)
   assert.match(frameStoreSource, /currentFrames = new Map<string, ProcessedWallpaperFrame>/)

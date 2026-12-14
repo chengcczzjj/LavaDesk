@@ -701,10 +701,25 @@ export function Canvas() {
       'calendar', 'news', 'stocks', 'quicktools', 'sysmonitor',
       'desktop-icons-box', 'desktop-icons-horizontal', 'desktop-icons-adaptive', 'desktop-icons-dock',
     ])
-    const demanded = widgets.some((widget) => widget.enabled && glassTypes.has(widget.type))
-    window.canvasBridge?.setWallpaperFrameDemand(demanded)
-    return () => window.canvasBridge?.setWallpaperFrameDemand(false)
-  }, [widgets])
+    const activeGlassWidgets = widgets.filter((widget) => widget.enabled && glassTypes.has(widget.type))
+    const demanded = activeGlassWidgets.length > 0
+    const liquidDemanded = demanded && activeGlassWidgets.some((widget) => {
+      if (widget.type === 'desktop-icons-dock') {
+        const override = widget.config?.dockGlassMaterial
+        return override === 'liquid' || (override !== 'frosted' && glassMaterial === 'liquid')
+      }
+      if (isIconStorageType(widget.type)) {
+        const override = widget.config?.storageGlassMaterial
+        return override === 'liquid' || (override !== 'frosted' && glassMaterial === 'liquid')
+      }
+      return glassMaterial === 'liquid'
+    })
+    window.canvasBridge?.setWallpaperFrameDemand(demanded, liquidDemanded)
+  }, [widgets, glassMaterial])
+
+  useEffect(() => {
+    return () => window.canvasBridge?.setWallpaperFrameDemand(false, false)
+  }, [])
 
   useEffect(() => {
     window.canvasBridge?.setEditMode(editing)

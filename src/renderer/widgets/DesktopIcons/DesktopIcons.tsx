@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from
 import type { MotionValue } from 'framer-motion'
 import { AppWindow, File as FileGlyph, Folder, Plus } from 'lucide-react'
 import type { DesktopIconItem, GlassMaterial, WidgetInstance } from '@shared/types'
-import { DesktopInteractionEpochCtx, WidgetPosCtx } from '../../canvas/contexts'
+import { DesktopInteractionEpochCtx, GlassMaterialCtx, WidgetPosCtx } from '../../canvas/contexts'
 import { FrostedGlassBackground } from '../FrostedGlassBackground'
 import { toRendererPublicUrl } from '@shared/asset-url'
 import {
@@ -719,7 +719,9 @@ function DesktopIconsWidget({
     [variant]
   )
 
-  const glassStyle = variant === 'dock' ? dockStyle() : storageStyle(dropActive, storageAppearance)
+  const globalGlassMaterial = useContext(GlassMaterialCtx)
+  const isStorageLiquid = (storageAppearance?.glassMaterial ?? globalGlassMaterial) === 'liquid'
+  const glassStyle = variant === 'dock' ? dockStyle() : storageStyle(dropActive, storageAppearance, isStorageLiquid)
   const glassOverlay = makeStorageOverlay(storageAppearance)
   const glassBlur = storageAppearance?.blurPx ?? STORAGE_DEFAULT_BLUR
   const handleStorageHoverItem = storageHideLabels ? setHoveredStorageId : NOOP_HOVER_ITEM
@@ -1890,27 +1892,31 @@ const DockGlassBackground = memo(function DockGlassBackground({
   active: boolean
   flipped: boolean
 }) {
+  const globalGlassMaterial = useContext(GlassMaterialCtx)
+  const isLiquid = (appearance.glassMaterial ?? globalGlassMaterial) === 'liquid'
   const presence = getDockChromePresence(appearance.opacity)
   const isTrapezoid = appearance.chromeStyle === 'trapezoid'
   return (
-    <div style={dockChromeStyle(active, appearance, flipped)}>
+    <div style={dockChromeStyle(active, appearance, flipped, isLiquid)}>
       <FrostedGlassBackground
         blurPx={appearance.blurPx}
         overlayColor={makeDockOverlay(appearance)}
         material={appearance.glassMaterial}
         strongRefraction={!isTrapezoid}
       />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          borderRadius: 'inherit',
-          pointerEvents: 'none',
-          boxShadow: isTrapezoid
-            ? `inset 0 ${flipped ? 1 : -1}px 0 ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.9 * presence)}`
-            : `inset 0 1px 0 rgba(255,255,255,${0.22 * presence}), inset 0 -1px 0 ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.9 * presence)}`,
-        }}
-      />
+      {(!isLiquid || isTrapezoid) && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: 'inherit',
+            pointerEvents: 'none',
+            boxShadow: isTrapezoid
+              ? `inset 0 ${flipped ? 1 : -1}px 0 ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.9 * presence)}`
+              : `inset 0 1px 0 rgba(255,255,255,${0.22 * presence}), inset 0 -1px 0 ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.9 * presence)}`,
+          }}
+        />
+      )}
     </div>
   )
 })
@@ -1952,11 +1958,45 @@ const glassTipStyle: CSSProperties = {
   pointerEvents: 'none',
 }
 
-function storageStyle(active: boolean, appearance: StorageAppearance | null): CSSProperties {
+function compositeUniformTint(
+  baseHex: string,
+  baseAlpha: number,
+  overlayHex: string,
+  overlayAlpha: number,
+): string {
+  const b = hexToRgb(baseHex) ?? { r: 255, g: 255, b: 255 }
+  const o = hexToRgb(overlayHex) ?? { r: 255, g: 255, b: 255 }
+  const ab = clampNumber(baseAlpha, 0, 1)
+  const ao = clampNumber(overlayAlpha, 0, 1)
+  const outA = ao + ab * (1 - ao)
+  if (outA <= 1e-5) return 'rgba(255,255,255,0)'
+  const r = Math.round((o.r * ao + b.r * ab * (1 - ao)) / outA)
+  const g = Math.round((o.g * ao + b.g * ab * (1 - ao)) / outA)
+  const bl = Math.round((o.b * ao + b.b * ab * (1 - ao)) / outA)
+  return `rgba(${r},${g},${bl},${Number(outA.toFixed(4))})`
+}
+
+function storageStyle(
+  active: boolean,
+  appearance: StorageAppearance | null,
+  isLiquid = false,
+): CSSProperties {
   const opacity = appearance?.opacity ?? STORAGE_DEFAULT_OPACITY
   const tintColor = appearance?.tintColor ?? STORAGE_DEFAULT_TINT
   const tintStrength = appearance?.tintStrength ?? STORAGE_DEFAULT_TINT_STRENGTH
   const borderRadius = appearance?.chromeStyle === 'titled' ? STORAGE_TITLED_RADIUS : STORAGE_PLAIN_RADIUS
+  if (isLiquid) {
+    return {
+      width: '100%',
+      height: '100%',
+      position: 'relative',
+      borderRadius: appearance?.chromeStyle === 'titled' ? 12 : 22,
+      overflow: 'hidden',
+      border: active ? '1px solid rgba(125,211,252,0.68)' : 'none',
+      boxShadow: '0 22px 58px rgba(4,10,24,0.28), 0 4px 14px rgba(4,10,24,0.14)',
+      background: 'transparent',
+    }
+  }
   return {
     width: '100%',
     height: '100%',
@@ -1965,7 +2005,7 @@ function storageStyle(active: boolean, appearance: StorageAppearance | null): CS
     overflow: 'hidden',
     border: active ? '1px solid rgba(125,211,252,0.62)' : `1px solid ${alphaColor(tintColor, Math.max(0.12, tintStrength + 0.12))}`,
     boxShadow: '0 20px 58px rgba(8,16,28,0.18), inset 0 1px 0 rgba(255,255,255,0.24)',
-    background: `linear-gradient(145deg, ${alphaColor('#ffffff', Math.max(0.02, opacity * 0.55))}, ${alphaColor(tintColor, tintStrength * 0.18)})`,
+    background: compositeUniformTint('#ffffff', Math.max(0.02, opacity * 0.55), tintColor, tintStrength * 0.18),
   }
 }
 
@@ -1978,9 +2018,28 @@ function dockStyle(): CSSProperties {
   }
 }
 
-function dockChromeStyle(active: boolean, appearance: DockAppearance, flipped: boolean): CSSProperties {
+function dockChromeStyle(
+  active: boolean,
+  appearance: DockAppearance,
+  flipped: boolean,
+  isLiquid = false,
+): CSSProperties {
   const isTrapezoid = appearance.chromeStyle === 'trapezoid'
   const presence = getDockChromePresence(appearance.opacity)
+  if (isLiquid && !isTrapezoid) {
+    return {
+      position: 'absolute',
+      inset: 0,
+      zIndex: 0,
+      opacity: presence,
+      borderRadius: 22,
+      overflow: 'hidden',
+      border: active ? '1px solid rgba(125,211,252,0.68)' : 'none',
+      boxShadow: '0 20px 50px rgba(4,10,24,0.30), 0 4px 14px rgba(4,10,24,0.15)',
+      background: 'transparent',
+      pointerEvents: 'none',
+    }
+  }
   return {
     position: 'absolute',
     inset: isTrapezoid ? (flipped ? '0 0 auto' : 'auto 0 0') : 0,
@@ -2006,7 +2065,7 @@ function dockChromeStyle(active: boolean, appearance: DockAppearance, flipped: b
     boxShadow: isTrapezoid
       ? `0 ${flipped ? -12 : 12}px 26px rgba(8,16,28,0.18), inset 0 ${flipped ? 12 : -12}px 18px ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.5)}`
       : '0 18px 48px rgba(8,16,28,0.17), inset 0 1px 0 rgba(255,255,255,0.23)',
-    background: `linear-gradient(145deg, ${alphaColor('#ffffff', appearance.opacity * 0.72)}, ${alphaColor(appearance.tintColor, appearance.tintStrength * 0.12)})`,
+    background: compositeUniformTint('#ffffff', appearance.opacity * 0.72, appearance.tintColor, appearance.tintStrength * 0.12),
     pointerEvents: 'none',
   }
 }

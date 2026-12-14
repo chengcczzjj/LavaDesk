@@ -38,8 +38,8 @@ const api = {
   },
   getDisplayLayout: (): Promise<WallpaperDisplayLayout | null> =>
     ipcRenderer.invoke(IPC.WALLPAPER_DISPLAY_GET_LAYOUT),
-  onCaptureDemand: (cb: (enabled: boolean) => void): (() => void) => {
-    const handler = (_: unknown, enabled: boolean) => cb(enabled)
+  onCaptureDemand: (cb: (enabled: boolean, liquidActive?: boolean) => void): (() => void) => {
+    const handler = (_: unknown, enabled: boolean, liquidActive?: boolean) => cb(enabled, liquidActive === true)
     ipcRenderer.on(IPC.WALLPAPER_CAPTURE_DEMAND, handler)
     return () => ipcRenderer.off(IPC.WALLPAPER_CAPTURE_DEMAND, handler)
   },

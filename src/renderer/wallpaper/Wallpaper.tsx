@@ -95,8 +95,10 @@ export function Wallpaper() {
   const readyReportedRef = useRef<string | null>(null)
   const captureErrorKeyRef = useRef<string | null>(null)
   const captureDemandRef = useRef(false)
+  const liquidCaptureRef = useRef(false)
   const pausedRef = useRef(false)
   const [captureDemanded, setCaptureDemanded] = useState(false)
+  const [liquidCapture, setLiquidCapture] = useState(false)
   const [capturePaused, setCapturePaused] = useState(false)
   const activeItem = layout?.displays[0]?.item ?? item
 
@@ -158,7 +160,7 @@ export function Wallpaper() {
     [activeItem?.type, audioEnabled, clearPlayRetry, speed, videoStarted, volume]
   )
 
-  // ---- 壁纸抽帧：给组件毛玻璃用 ----
+  // ---- 壁纸抽帧：给组件毛玻璃与液态玻璃使用 ----
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const captureTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -222,6 +224,8 @@ export function Wallpaper() {
     try {
       const viewportWidth = Math.max(1, window.innerWidth)
       const viewportHeight = Math.max(1, window.innerHeight)
+      const targetWidth = liquidCaptureRef.current ? 1280 : 768
+      if (c.width !== targetWidth) c.width = targetWidth
       const expectedHeight = Math.max(1, Math.round(c.width * viewportHeight / viewportWidth))
       if (c.height !== expectedHeight) c.height = expectedHeight
       const surfaceBounds = layout?.displays[0]?.localBounds ?? {
@@ -241,7 +245,9 @@ export function Wallpaper() {
         objectFit,
         transform,
       )
-      const data = c.toDataURL('image/jpeg', 0.62)
+      const data = liquidCaptureRef.current
+        ? c.toDataURL('image/jpeg', 0.78)
+        : c.toDataURL('image/jpeg', 0.62)
       captureErrorKeyRef.current = null
       window.wallpaperBridge?.sendFrame?.(data)
     } catch (error) {
@@ -253,12 +259,14 @@ export function Wallpaper() {
     }
   }, [activeItem?.id, layout, objectFit, transform])
 
-  // 根据壁纸类型启动/停止抽帧
+  // 根据壁纸类型与玻璃材质启动/停止抽帧（毛玻璃 4fps/768p，液态玻璃 15fps/1280p）
   const startCapture = useCallback(() => {
     if (captureTimerRef.current) return
     if (pausedRef.current || !captureDemandRef.current) return
     captureFrame()
-    captureTimerRef.current = setInterval(captureFrame, 250) // 4fps is sufficient for blurred backgrounds
+    captureTimerRef.current = liquidCaptureRef.current
+      ? setInterval(captureFrame, 66)
+      : setInterval(captureFrame, 250) // 4fps is sufficient for blurred backgrounds
   }, [captureFrame])
 
   const stopCapture = useCallback(() => {
@@ -282,9 +290,11 @@ export function Wallpaper() {
       }
       setCapturePaused(paused)
     })
-    const offDemand = window.wallpaperBridge?.onCaptureDemand?.((enabled) => {
+    const offDemand = window.wallpaperBridge?.onCaptureDemand?.((enabled, liquidActive) => {
       captureDemandRef.current = enabled
+      liquidCaptureRef.current = Boolean(enabled && liquidActive)
       setCaptureDemanded(enabled)
+      setLiquidCapture(Boolean(enabled && liquidActive))
     })
     return () => {
       offPause?.()
@@ -318,7 +328,7 @@ export function Wallpaper() {
       return () => window.clearTimeout(timer)
     }
     return undefined
-  }, [activeItem, captureDemanded, captureFrame, capturePaused, startCapture, stopCapture])
+  }, [activeItem, captureDemanded, liquidCapture, captureFrame, capturePaused, startCapture, stopCapture])
 
   useEffect(() => {
     let alive = true

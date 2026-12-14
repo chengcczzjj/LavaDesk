@@ -1,13 +1,17 @@
 import type { WallpaperFramePayload } from '@shared/types'
 
-interface ProcessedWallpaperFrame extends WallpaperFramePayload {
+export interface ProcessedWallpaperFrame extends WallpaperFramePayload {
   sourceData: string
+  sourceBitmap: ImageBitmap | null
+  frameRevision: number
 }
 
 const currentFrames = new Map<string, ProcessedWallpaperFrame>()
 const listeners = new Set<() => void>()
 const pendingFrames = new Map<string, WallpaperFramePayload>()
 const lastProcessedSourceFrames = new Map<string, string>()
+const lastBlurEncodedAt = new Map<string, number>()
+let frameRevisionCounter = 0
 let processingFrame = false
 let activeDisplayKey: string | null = null
 let activeSourceFrame: string | null = null
@@ -16,6 +20,7 @@ let blurContext: CanvasRenderingContext2D | null = null
 
 /** Minimum pixel blur baked into every frame before transparent-window composition. */
 export const BASE_WALLPAPER_FRAME_BLUR_PX = 12
+const FROSTED_REENCODE_MIN_INTERVAL_MS = 220
 
 function hasSameBounds(left: WallpaperFramePayload, right: WallpaperFramePayload): boolean {
   return left.bounds.x === right.bounds.x &&
@@ -24,18 +29,33 @@ function hasSameBounds(left: WallpaperFramePayload, right: WallpaperFramePayload
     left.bounds.height === right.bounds.height
 }
 
-function publishFrame(payload: WallpaperFramePayload, data: string): void {
+function publishFrame(
+  payload: WallpaperFramePayload,
+  data: string,
+  sourceBitmap: ImageBitmap | null = null,
+): void {
   const current = currentFrames.get(payload.displayKey)
   if (
     current?.data === data &&
-    current.bounds.x === payload.bounds.x &&
-    current.bounds.y === payload.bounds.y &&
-    current.bounds.width === payload.bounds.width &&
-    current.bounds.height === payload.bounds.height
-  ) return
+    current.sourceData === payload.data &&
+    hasSameBounds(current, payload)
+  ) {
+    if (sourceBitmap && sourceBitmap !== current.sourceBitmap) sourceBitmap.close()
+    return
+  }
 
-  currentFrames.set(payload.displayKey, { ...payload, data, sourceData: payload.data })
+  const staleBitmap =
+    current?.sourceBitmap && current.sourceBitmap !== sourceBitmap ? current.sourceBitmap : null
+  frameRevisionCounter += 1
+  currentFrames.set(payload.displayKey, {
+    ...payload,
+    data,
+    sourceData: payload.data,
+    sourceBitmap,
+    frameRevision: frameRevisionCounter,
+  })
   for (const listener of listeners) listener()
+  staleBitmap?.close()
 }
 
 async function loadFrameBitmap(frame: string): Promise<ImageBitmap> {
@@ -57,9 +77,24 @@ async function processPendingFrames(): Promise<void> {
       activeDisplayKey = displayKey
       activeSourceFrame = sourceFrame
       let bitmap: ImageBitmap | null = null
+      let bitmapOwnershipTransferred = false
       let processedSuccessfully = false
       try {
         bitmap = await loadFrameBitmap(sourceFrame)
+        const existing = currentFrames.get(displayKey)
+        const now = Date.now()
+        const needsFrostedEncode =
+          !existing?.data ||
+          !hasSameBounds(existing, payload) ||
+          now - (lastBlurEncodedAt.get(displayKey) ?? 0) >= FROSTED_REENCODE_MIN_INTERVAL_MS
+
+        if (!needsFrostedEncode && existing) {
+          bitmapOwnershipTransferred = true
+          publishFrame(payload, existing.data, bitmap)
+          processedSuccessfully = true
+          continue
+        }
+
         const canvas = blurCanvas ?? document.createElement('canvas')
         blurCanvas = canvas
         if (canvas.width !== bitmap.width) canvas.width = bitmap.width
@@ -67,7 +102,8 @@ async function processPendingFrames(): Promise<void> {
         const ctx = blurContext ?? canvas.getContext('2d')
         blurContext = ctx
         if (!ctx) {
-          publishFrame(payload, sourceFrame)
+          bitmapOwnershipTransferred = true
+          publishFrame(payload, sourceFrame, bitmap)
           processedSuccessfully = true
           continue
         }
@@ -79,16 +115,19 @@ async function processPendingFrames(): Promise<void> {
         ctx.filter = `blur(${sourceBlurPx}px) saturate(1.12)`
         ctx.drawImage(bitmap, -bleed, -bleed, canvas.width + bleed * 2, canvas.height + bleed * 2)
         ctx.filter = 'none'
-        publishFrame(payload, canvas.toDataURL('image/jpeg', 0.68))
+        lastBlurEncodedAt.set(displayKey, now)
+        const blurredJpeg = canvas.toDataURL('image/jpeg', 0.68)
+        bitmapOwnershipTransferred = true
+        publishFrame(payload, blurredJpeg, bitmap)
         processedSuccessfully = true
       } catch (error) {
         console.warn('[canvas] wallpaper frame pre-blur failed; using CSS fallback:', error)
-        publishFrame(payload, sourceFrame)
+        publishFrame(payload, sourceFrame, null)
       } finally {
         if (processedSuccessfully) lastProcessedSourceFrames.set(displayKey, sourceFrame)
         activeDisplayKey = null
         activeSourceFrame = null
-        bitmap?.close()
+        if (!bitmapOwnershipTransferred) bitmap?.close()
       }
     }
   } finally {

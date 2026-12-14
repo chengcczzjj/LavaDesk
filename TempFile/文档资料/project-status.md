@@ -31,7 +31,7 @@
 | 原生壁纸贴合 | Win32 父级本地坐标、物理矩形校验、失败重试 | 多设备/DPI 组合仍需实机验收 |
 | 多显示器 | 四模式/逐屏窗口/稳定归属；[displayLayout.ts](../../src/main/windows/displayLayout.ts) 缓存显示器枚举与显示模式，避免高频命中循环重复读盘与 Win32 枚举；视频共同时钟、复制/延展仅主屏出声 | 混合 DPI 双屏未验收；独立视频纠偏不是帧精确同步，通用网页动画未同步 |
 | 壁纸设置 | 按壁纸 ID 串行合并和原子保存，合并排队中的滑条写入；范围校验，当前快照与逐屏渲染同源，零音量可持久化 | 实际多设备仍需验收 |
-| 毛玻璃与液态玻璃 | 逐屏抽帧与边界；支持**经典毛玻璃**与**液态玻璃**（程序化斯涅尔曲面边缘折射法线贴图 + 12px 溢出视口采样 + 菲涅尔棱镜边缘高光）全局一键切换及收纳袋/Dock 单独覆盖；静态图片壁纸交付首帧后主进程 `capturePage` 自动停表 | 多屏视觉与 Windows 高刷动态壁纸下的折射观感待结合实机验收 |
+| 毛玻璃与液态玻璃 | 逐屏抽帧与边界；经典毛玻璃采用双缓冲 `<img>` 后台 `decode()` 后原子换帧（保持 768p/4fps 且彻底消除透明窗口换帧频闪）；**液态玻璃**重构为单例 WebGL2 物理着色器（真实像素圆角 SDF + 四阶超椭圆凸透镜单调外扩折射 + RGB 三通道色散 + 空间可变光学微扩散 + 各向异性菲涅尔镜面边 + `copy` 原子上屏），激活时自动按需切换 1280p/15fps 高清抽帧；静态图片壁纸交付首帧后 `capturePage` 自动停表 | 多屏混合 DPI 与 Windows 实机高刷动态壁纸下的实测体验待用户复核 |
 | 主界面与托盘 | 默认直达「我的壁纸」，页面按需懒加载、单实例、主窗口显隐、托盘快速切页与退出；启动后延迟初始化自动更新与壁纸资源检查，优先恢复桌面 | 无完整 UI E2E |
 | IPC/preload | 共享通道、角色化 bridge、sandbox 窗口（3 类角色） | 新增能力仍须同步校验与契约测试 |
 | 自动更新 | 启动后延迟检查、每 6 小时及唤醒后检查，失败按 2–60 分钟退避重试；发现新版本后台自动下载，完成后系统通知与托盘/侧栏“重启并更新”，安装由用户确认 | 配置/安全/重试契约已测试；真实网络中断与睡眠唤醒需实机观察 |
@@ -76,7 +76,7 @@
 | --- | --- |
 | 共享通道/类型/组件校验 | [ipc-channels.ts](../../src/shared/ipc-channels.ts)、[types.ts](../../src/shared/types.ts)、[widget-data.ts](../../src/shared/widget-data.ts) |
 | 组件尺寸/保存/玻璃材质 IPC | [widgetIpc.ts](../../src/main/ipc/widgetIpc.ts) |
-| 毛玻璃与液态玻璃渲染 | [FrostedGlassBackground.tsx](../../src/renderer/widgets/FrostedGlassBackground.tsx)、[LiquidGlassFilter.tsx](../../src/renderer/widgets/LiquidGlassFilter.tsx)、[wallpaperFrameStore.ts](../../src/renderer/canvas/wallpaperFrameStore.ts) |
+| 毛玻璃与液态玻璃渲染 | [FrostedGlassBackground.tsx](../../src/renderer/widgets/FrostedGlassBackground.tsx)、[liquidGlassRenderer.ts](../../src/renderer/widgets/liquidGlassRenderer.ts)、[wallpaperFrameStore.ts](../../src/renderer/canvas/wallpaperFrameStore.ts) |
 | 组件渲染/主题/浮动工具栏 | [widgets/index.tsx](../../src/renderer/widgets/index.tsx)、[FloatingToolbar.tsx](../../src/renderer/widgets/FloatingToolbar.tsx)、[shared/constants.tsx](../../src/renderer/widgets/shared/constants.tsx) |
 | 显示器布局缓存与画布命中 | [displayLayout.ts](../../src/main/windows/displayLayout.ts)、[canvasWindow.ts](../../src/main/windows/canvasWindow.ts) |
 | 运行时可变路径与按需诊断 | [userDataPaths.ts](../../src/main/runtime/userDataPaths.ts)、[diagnosticLog.ts](../../src/main/runtime/diagnosticLog.ts) |

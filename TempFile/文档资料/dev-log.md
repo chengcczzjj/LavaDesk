@@ -5,6 +5,24 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 修复 Dock 背景换帧频闪并重做 WebGL2 苹果光学液态玻璃
+
+**变更摘要**: 响应 Windows 实机反馈，根除 1.3.0 中 Dock 背景高清/模糊交替频闪问题，并用单例 WebGL2 物理光学折射与色散着色器完整重做苹果 WWDC25 风格液态玻璃材质。
+
+**涉及模块**:
+- 频闪根因修复（`FrostedGlassBackground.tsx`）：移除透明窗口实时抽帧 `<img>` 上的 `decoding="async"`（该属性每次更新 `src` 会先清空已绘制位图漏出底层高清壁纸窗口），并升级为双缓冲 ping-pong `<img>` 后台 `decode()` 后原子切换层级，恢复 `DesktopIcons.tsx` 毛玻璃均匀底色合成。
+- WebGL2 苹果液态玻璃（`liquidGlassRenderer.ts` / `DesktopIcons.tsx`）：淘汰拉伸变形的 256×256 SVG 位移滤镜，改按组件真实像素尺寸与圆角半径实时渲染 `sdRoundedBox`、四阶超椭圆凸曲面法线、严格单调外扩折射（$\det J > 1$ 无翻转气泡）、RGB 三通道色散、13-tap 边缘锐利/中心丝滑可变光学扩散、菲涅尔内厚度暗环与各向异性镜面高光边，以 `globalCompositeOperation = 'copy'` 原子上屏。
+- 按需高清高帧联动（`Wallpaper.tsx` / `wallpaperIpc.ts` / `wallpaperFrameStore.ts` / `Canvas.tsx`）：仅在存在可见液态玻璃组件时切换至 1280p / 15fps 抽帧并以 `ImageBitmap` 零拷贝上传 WebGL2 纹理（2D 毛玻璃 JPEG 重编码节流至 `>= 220ms`）；纯毛玻璃模式保持 768p / 4fps。
+
+**验证结果**:
+- 真实 Chromium Headless WebGL2 在暗色/亮色内置壁纸上渲染验收 Dock、图标收纳袋与日历卡片通过；`npm run check`、`npm run build:check`、`tests/release-contracts.test.mjs`、`node --test tests/agent-docs.test.mjs` 通过。
+- 待用户在 Windows 实机验证动态视频壁纸下的零闪烁表现与新液态玻璃折射质感。
+
+**经验关联**: L07。
+**提交意图**: `fix(widgets): eliminate Dock glass frame flicker and rebuild WebGL2 Apple liquid glass`
+
+---
+
 ## [2026-12-14] 发布 LavaDesk 1.3.0
 
 **变更摘要**: 按用户“按 1.3.0 打包推送”授权，将 `main` 推进至 `064c052`（含 `82e8f6e` 架构精简、性能优化与液态玻璃升级）并触发 GitHub Actions Windows 发布工作流，完成 `v1.3.0` 远端安装包构建、GitHub Release 发布与自动更新源独立复核。

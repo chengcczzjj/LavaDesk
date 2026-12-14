@@ -227,16 +227,23 @@ test('Windows release workflow verifies assets before publishing and never overw
   assert.doesNotMatch(verifier, /quick-chat/)
 })
 
-test('liquid glass refraction and Dock slot-center caching preserve performance invariants', async () => {
-  const filterSource = await readFile(new URL('../src/renderer/widgets/LiquidGlassFilter.tsx', import.meta.url), 'utf8')
+test('liquid glass WebGL2 refraction, zero-flicker frosted double buffering and Dock slot-center caching preserve invariants', async () => {
+  const rendererSource = await readFile(new URL('../src/renderer/widgets/liquidGlassRenderer.ts', import.meta.url), 'utf8')
   const glassSource = await readFile(new URL('../src/renderer/widgets/FrostedGlassBackground.tsx', import.meta.url), 'utf8')
   const dockSource = await readFile(new URL('../src/renderer/widgets/DesktopIcons/DesktopIcons.tsx', import.meta.url), 'utf8')
 
-  assert.match(filterSource, /LIQUID_GLASS_FILTER_ID = 'lavadesk-liquid-glass'/)
-  assert.match(filterSource, /LIQUID_GLASS_STRONG_FILTER_ID = 'lavadesk-liquid-glass-strong'/)
-  assert.match(filterSource, /feDisplacementMap/)
+  // Live wallpaper frame surfaces in a transparent window must NEVER use decoding="async",
+  // which drops the current bitmap during off-thread JPEG decode and flashes the HD window behind.
+  assert.doesNotMatch(glassSource, /decoding="async"/)
+  assert.match(glassSource, /image\.decode\(\)\.then\(commitSwap, commitSwap\)/)
   assert.match(glassSource, /material\?: GlassMaterial/)
-  assert.match(glassSource, /LIQUID_BLEED_PX = 12/)
+  assert.match(glassSource, /renderLiquidGlassToCanvas\(/)
+
+  // Singleton WebGL2 physical convex-squircle refraction + 3-channel dispersion + atomic copy blit
+  assert.match(rendererSource, /sdRoundedBox/)
+  assert.match(rendererSource, /sampleDispersedBlur/)
+  assert.match(rendererSource, /ctx2d\.globalCompositeOperation = 'copy'/)
+
   assert.match(dockSource, /slotCentersRef/)
   assert.match(dockSource, /measureSlotCenters/)
   assert.doesNotMatch(dockSource, /inset 0 0 0 999px/)
