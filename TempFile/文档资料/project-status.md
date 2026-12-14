@@ -1,7 +1,7 @@
 # LavaDesk 项目进展
 
-> 源码与云端构建验证：2026-12-14（1.3.1）；最近本机安装验证：2026-09-05（1.1.12）。
-> 2026-12-14 发布 1.3.1 热修复（GitHub Actions `windows-latest` 在 `main` 的 `aa14f42` 构建并发布至 `chengcczzjj/LavaDesk` GitHub Release，远端三项资产哈希与 `releases/latest` 更新源已独立复核）：彻底消除 `1.3.0` 中透明窗口毛玻璃 `<img>` `decoding="async"` 导致的 Dock 栏高清/模糊交替频闪（采用常驻 `opacity: 1` 双缓冲 `<img>` 后台 `decode()` 后原子切换 `zIndex`）；同日 1.3.0 完成去 AI/桌宠及 20 项重型依赖精简（安装包缩减约 43.7 MiB 至 308.68 MiB）、主进程与 Dock 性能优化。
+> 源码与云端构建验证：2026-12-14（1.3.2）；最近本机安装验证：2026-09-05（1.1.12）。
+> 2026-12-14 发布 1.3.2（GitHub Actions `windows-latest` 在 `main` 的 `2a28cc4` 构建并发布至 `chengcczzjj/LavaDesk` GitHub Release，远端三项资产哈希与 `releases/latest` 更新源已独立复核）：全量玻璃组件（Dock、图标收纳、日历、股票、新闻、系统监控、快捷工具、白噪音球形液滴与悬浮菜单）升级为基于 `iyinchao/liquid-glass-studio` + `0kzh/glisse` 的多通道 WebGL2 Apple 液态玻璃光学引擎与无遮挡边缘；同日 1.3.1 根除 Dock 毛玻璃双缓冲换帧频闪，1.3.0 完成去 AI/桌宠及 20 项重型依赖精简（安装包缩减约 43.7 MiB 至 308.68 MiB）、主进程与 Dock 性能优化。
 > 1.2.0 起应用改名 LavaDesk（原灵月桌面 / LingyueDesk）：新安装标识、可执行文件与数据目录，首次启动自动迁移旧数据；便签拆分为独立软件 [LavaNotes](https://github.com/chengcczzjj/LavaNotes)。
 > 状态依据现有源码与开发记录，不使用无验收口径的完成百分比；“已实现”不等于所有设备场景均已实测。
 
@@ -31,12 +31,12 @@
 | 原生壁纸贴合 | Win32 父级本地坐标、物理矩形校验、失败重试 | 多设备/DPI 组合仍需实机验收 |
 | 多显示器 | 四模式/逐屏窗口/稳定归属；[displayLayout.ts](../../src/main/windows/displayLayout.ts) 缓存显示器枚举与显示模式，避免高频命中循环重复读盘与 Win32 枚举；视频共同时钟、复制/延展仅主屏出声 | 混合 DPI 双屏未验收；独立视频纠偏不是帧精确同步，通用网页动画未同步 |
 | 壁纸设置 | 按壁纸 ID 串行合并和原子保存，合并排队中的滑条写入；范围校验，当前快照与逐屏渲染同源，零音量可持久化 | 实际多设备仍需验收 |
-| 毛玻璃与液态玻璃 | 逐屏抽帧与边界；经典毛玻璃采用常驻 `opacity: 1` 双缓冲 `<img>` 后台 `decode()` 后原子换层（保持 768p/4fps 且彻底零频闪）；**液态玻璃**基于 `iyinchao/liquid-glass-studio` + `0kzh/glisse` 多通道 WebGL2 管线已全量打通 Dock、图标收纳（含带标题无模糊顶栏）、日历、股票、新闻、系统监控、快捷工具及白噪音（球形液滴按钮与深浅色悬浮菜单），按元素真实视口矩形对齐壁纸、按 alpha 加权提取色调且可见时容器保持 `opacity: 1` 零双影，`copy` 原子上屏并在激活时按需切换 1280p/15fps 高清抽帧；静态图片壁纸交付首帧后 `capturePage` 自动停表 | 新版全组件液态玻璃已在本地完成构建与测试验证（远端已上线 `1.3.1` 频闪修复），待按需升版发布；多屏混合 DPI 与 Windows 实机验收待复核 |
+| 毛玻璃与液态玻璃 | 逐屏抽帧与边界；经典毛玻璃采用常驻 `opacity: 1` 双缓冲 `<img>` 后台 `decode()` 后原子换层（保持 768p/4fps 且彻底零频闪）；**液态玻璃**基于 `iyinchao/liquid-glass-studio` + `0kzh/glisse` 多通道 WebGL2 管线已全量打通 Dock、图标收纳（含带标题无模糊顶栏）、日历、股票、新闻、系统监控、快捷工具及白噪音（球形液滴按钮与深浅色悬浮菜单），按元素真实视口矩形对齐壁纸、按 alpha 加权提取色调且可见时容器保持 `opacity: 1` 零双影，`copy` 原子上屏并在激活时按需切换 1280p/15fps 高清抽帧；静态图片壁纸交付首帧后 `capturePage` 自动停表 | 已随 `1.3.2` 远端发布并完成云端构建与资产核验；多屏混合 DPI 与 Windows 实机动态壁纸下视觉验收待复核 |
 | 主界面与托盘 | 默认直达「我的壁纸」，页面按需懒加载、单实例、主窗口显隐、托盘快速切页与退出；启动后延迟初始化自动更新与壁纸资源检查，优先恢复桌面 | 无完整 UI E2E |
 | IPC/preload | 共享通道、角色化 bridge、sandbox 窗口（3 类角色） | 新增能力仍须同步校验与契约测试 |
 | 自动更新 | 启动后延迟检查、每 6 小时及唤醒后检查，失败按 2–60 分钟退避重试；发现新版本后台自动下载，完成后系统通知与托盘/侧栏“重启并更新”，安装由用户确认 | 配置/安全/重试契约已测试；真实网络中断与睡眠唤醒需实机观察 |
 | 开机启动 | 安装版注册启动项，设置可关闭 | 锁屏/开机恢复依赖 Windows 实机验证 |
-| 发行 | 版本号已升至 [1.3.2](../../doc/发布说明/1.3.2.md) 准备发布全组件多通道 WebGL2 Apple 液态玻璃（上一版 [1.3.1](../../doc/发布说明/1.3.1.md) 已远端发布）；由 [Windows 发布流程](../../.github/workflows/release-windows.yml) 在 CI 构建并经 [verify-windows-release.mjs](../../scripts/verify-windows-release.mjs) 核验清单/哈希/asar 与三个渲染入口后发布 | 未在 Windows 实机覆盖安装验收；未配置 Windows 代码签名证书 |
+| 发行 | 当前已发布版本 [1.3.2](../../doc/发布说明/1.3.2.md)（GitHub Release `v1.3.2`，tag 指向 `2a28cc4`，三项公开资产与 `releases/latest` 更新源已独立复核）；由 [Windows 发布流程](../../.github/workflows/release-windows.yml) 在 CI 构建并经 [verify-windows-release.mjs](../../scripts/verify-windows-release.mjs) 核验清单/哈希/asar 与三个渲染入口后发布 | 未在 Windows 实机覆盖安装验收；未配置 Windows 代码签名证书 |
 
 ## 桌面组件与管理界面
 

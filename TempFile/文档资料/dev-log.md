@@ -5,6 +5,24 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 发布 LavaDesk 1.3.2 全组件多通道 WebGL2 Apple 液态玻璃
+
+**变更摘要**: 按用户“好推送发布”授权，将 `main` 推进至 `2a28cc4`（含 `d2dc68a` 多通道 WebGL2 光学管线与 `d285896` 全组件无遮挡边缘适配）并触发 GitHub Actions Windows 发布工作流，完成 `v1.3.2` 远端安装包构建、GitHub Release 发布与自动更新源独立复核。
+
+**涉及模块**:
+- Git 与构建：`main` 推送至 `2a28cc4e034ef957dcc28205d854717ad237866b`；`Release Windows` 运行 `49274772108` 在 `windows-latest` 上构建并在该提交创建 tag `v1.3.2`。
+- 交付特性：基于 `iyinchao/liquid-glass-studio` 与 `0kzh/glisse` 的两级分离式高斯 FBO（`.clear` / `.regular`）、斯涅尔向内液滴弯折、7 波长色散、CIE LCH 感知空间对角镜面边及全系玻璃组件（Dock、图标收纳、日历、股票、新闻、系统监控、快捷工具、白噪音球形液滴与悬浮菜单）无遮挡边缘适配。
+
+**验证结果**:
+- Windows 运行器（Run `49274772108`）：`npm test`、4 项隔离 Electron 冒烟测试、NSIS 打包与 `verify-windows-release.mjs`（校验 `app.asar` 1.3.2 及三个渲染入口）全部通过。
+- 会话内独立复核：Release `v1.3.2` 非草稿/非预发布，tag 指向 `2a28cc4`；`releases/latest` 跳转指向 `v1.3.2`；完整下载公网资产核验 `LavaDesk-Setup-1.3.2.exe`（`323,672,015 bytes`，SHA-512 `MD2V6pFCWtZrsDhL60SuM8Svi/MP8/AxIKS6dUX+RKsApVNqsl3wCyNdlX+BAsNLedpyOidK6vcQ55LsaMikMA==` 与 `latest.yml` 完全一致，SHA-256 `CFEAC60341B301A4998B2C734BBB1FAD3C045BC4F764CAE3AC9E808FA5FBE5F3`）、`LavaDesk-Setup-1.3.2.exe.blockmap`（`339,403 bytes`）及 `latest.yml`（`345 bytes`）。
+- 未在 Windows 实机执行覆盖安装与动态壁纸下高刷视觉验收。
+
+**经验关联**: L07、L11。
+**提交意图**: `docs(release): record 1.3.2 remote delivery`
+
+---
+
 ## [2026-12-14] 升版 LavaDesk 1.3.2 发布全组件 Apple Liquid Glass 光学管线
 
 **变更摘要**: 按用户“好推送发布”指令，将版本号递增至 `1.3.2` 并补充发布说明，准备推送包含多通道 WebGL2 Apple Liquid Glass 引擎及全组件无遮挡边缘适配的源码并触发 Windows 云端打包发布。
