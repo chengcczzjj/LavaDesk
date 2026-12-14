@@ -228,15 +228,31 @@ test('Windows release workflow verifies assets before publishing and never overw
 })
 
 test('liquid glass WebGL2 refraction, zero-flicker frosted double buffering and Dock slot-center caching preserve invariants', async () => {
+  const { parseOverlayTint } = await import('../src/renderer/widgets/liquidGlassRenderer.ts')
   const rendererSource = await readFile(new URL('../src/renderer/widgets/liquidGlassRenderer.ts', import.meta.url), 'utf8')
   const glassSource = await readFile(new URL('../src/renderer/widgets/FrostedGlassBackground.tsx', import.meta.url), 'utf8')
   const dockSource = await readFile(new URL('../src/renderer/widgets/DesktopIcons/DesktopIcons.tsx', import.meta.url), 'utf8')
+  const canvasSource = await readFile(new URL('../src/renderer/canvas/Canvas.tsx', import.meta.url), 'utf8')
+
+  // Alpha-weighted tint parsing: a 0-alpha color stop must never tint clear white glass
+  const zeroTintDock = parseOverlayTint('linear-gradient(145deg, rgba(255,255,255,0.18), rgba(56,189,248,0))')
+  assert.equal(zeroTintDock.isCard, false)
+  assert.equal(zeroTintDock.isDarkCard, false)
+  assert.ok(zeroTintDock.r > 0.99 && zeroTintDock.g > 0.99 && zeroTintDock.b > 0.99)
+
+  const lightCard = parseOverlayTint('rgba(255,255,255,0.85)')
+  assert.equal(lightCard.isCard, true)
+  assert.equal(lightCard.isDarkCard, false)
+
+  const darkMenuCard = parseOverlayTint('rgba(15, 23, 42, 0.68)')
+  assert.equal(darkMenuCard.isCard, true)
+  assert.equal(darkMenuCard.isDarkCard, true)
 
   // Live wallpaper frame surfaces in a transparent window must NEVER use decoding="async",
   // which drops the current bitmap during off-thread JPEG decode and flashes the HD window behind.
   assert.doesNotMatch(glassSource, /decoding="async"/)
   assert.match(glassSource, /image\.decode\(\)\.then\(commitSwap, commitSwap\)/)
-  assert.match(glassSource, /material\?: GlassMaterial/)
+  assert.match(glassSource, /export function useEffectiveGlassMaterial/)
   assert.match(glassSource, /renderLiquidGlassToCanvas\(/)
 
   // Multi-pass WebGL2 separable Gaussian FBO + Snell inward squircle refraction +
@@ -250,7 +266,23 @@ test('liquid glass WebGL2 refraction, zero-flicker frosted double buffering and 
   assert.match(rendererSource, /sampleDispersedBlur/)
   assert.match(rendererSource, /ctx2d\.globalCompositeOperation = 'copy'/)
 
+  // Dock liquid mode must stay opacity:1 when visible (no semi-transparent ghosting over raw wallpaper)
+  assert.match(dockSource, /opacity: hidden \? 0 : 1/)
   assert.match(dockSource, /slotCentersRef/)
   assert.match(dockSource, /measureSlotCenters/)
   assert.doesNotMatch(dockSource, /inset 0 0 0 999px/)
+
+  // Every glass-backed desktop widget participates in borderless Liquid Glass chrome & frame demand
+  assert.match(canvasSource, /'whitenoise'/)
+  for (const relPath of [
+    '../src/renderer/widgets/Calendar/Calendar.tsx',
+    '../src/renderer/widgets/Stocks/Stocks.tsx',
+    '../src/renderer/widgets/News/News.tsx',
+    '../src/renderer/widgets/SysMonitor/SysMonitor.tsx',
+    '../src/renderer/widgets/QuickTools/QuickTools.tsx',
+    '../src/renderer/widgets/WhiteNoise/WhiteNoise.tsx',
+  ]) {
+    const widgetSource = await readFile(new URL(relPath, import.meta.url), 'utf8')
+    assert.match(widgetSource, /useEffectiveGlassMaterial/)
+  }
 })

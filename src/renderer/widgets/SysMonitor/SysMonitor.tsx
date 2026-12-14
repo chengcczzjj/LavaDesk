@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Cpu, MemoryStick } from 'lucide-react'
-import { FrostedGlassBackground } from '../FrostedGlassBackground'
+import { FrostedGlassBackground, useEffectiveGlassMaterial } from '../FrostedGlassBackground'
 import { formatGigabytes, formatUptime, loadLevel, type LoadLevel, type SystemStats } from '@shared/system-stats'
 import './sys-monitor.css'
 
@@ -26,6 +26,7 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
 }
 
 export function SysMonitorWidget() {
+  const isLiquid = useEffectiveGlassMaterial() === 'liquid'
   const [stats, setStats] = useState<SystemStats | null>(null)
   const [history, setHistory] = useState<number[]>([])
   const [unavailable, setUnavailable] = useState(false)
@@ -61,7 +62,7 @@ export function SysMonitorWidget() {
   const memoryColor = LEVEL_COLORS[loadLevel(memoryPercent)]
 
   return (
-    <div className="sysmon" role="group" aria-label="系统状态">
+    <div className={isLiquid ? 'sysmon sysmon--liquid' : 'sysmon'} role="group" aria-label="系统状态">
       <FrostedGlassBackground />
       <div className="sysmon__body">
         <div className="sysmon__row">

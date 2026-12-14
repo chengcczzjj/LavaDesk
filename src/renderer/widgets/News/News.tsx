@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FrostedGlassBackground } from '../FrostedGlassBackground'
+import { FrostedGlassBackground, useEffectiveGlassMaterial } from '../FrostedGlassBackground'
 import type { NewsItem } from '@shared/types'
 
 const DEFAULT_SOURCE = 'toutiao'
@@ -9,6 +9,7 @@ const DEFAULT_REFRESH = 10 // 分钟
 const MAX_LIST = 5
 
 export function NewsWidget({ config }: { config?: Record<string, unknown> }) {
+  const isLiquid = useEffectiveGlassMaterial() === 'liquid'
   const source = (config?.source as string) || DEFAULT_SOURCE
   const maxItems = (config?.maxItems as number) || DEFAULT_MAX_ITEMS
   const refreshMin = (config?.refreshInterval as number) || DEFAULT_REFRESH
@@ -46,21 +47,26 @@ export function NewsWidget({ config }: { config?: Record<string, unknown> }) {
         width: '100%',
         height: '100%',
         position: 'relative',
-        borderRadius: 16,
+        borderRadius: isLiquid ? 22 : 16,
         overflow: 'hidden',
-        border: '1px solid rgba(0,0,0,0.08)',
+        border: isLiquid ? 'none' : '1px solid rgba(0,0,0,0.08)',
+        boxShadow: isLiquid ? '0 20px 48px rgba(4, 10, 24, 0.22), 0 4px 12px rgba(4, 10, 24, 0.11)' : undefined,
       }}
     >
-      <FrostedGlassBackground overlayColor="rgba(255,255,255,0.6)" />
+      <FrostedGlassBackground overlayColor={isLiquid ? 'rgba(255,255,255,0.78)' : 'rgba(255,255,255,0.6)'} />
       <div style={{
         position: 'relative', zIndex: 1,
         display: 'flex', flexDirection: 'column',
         width: '100%', height: '100%',
       }}>
-        {/* 头条区域 — 占 55% 高度 */}
+        {/* 头条区域 — 占 55% 高度（液态玻璃下内缩圆角，保留外圈完整 360° 折射与镜面高光边） */}
         <div style={{
-          flex: '0 0 55%',
-          background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 40%, #0f3460 100%)',
+          flex: isLiquid ? '0 0 calc(55% - 8px)' : '0 0 55%',
+          margin: isLiquid ? '8px 8px 0' : 0,
+          borderRadius: isLiquid ? 15 : 0,
+          background: isLiquid
+            ? 'linear-gradient(135deg, rgba(22, 24, 46, 0.84) 0%, rgba(20, 33, 62, 0.80) 45%, rgba(15, 52, 96, 0.78) 100%)'
+            : 'linear-gradient(135deg, #1a1a2e 0%, #16213e 40%, #0f3460 100%)',
           position: 'relative', display: 'flex', alignItems: 'flex-end',
           overflow: 'hidden',
         }}>
@@ -120,7 +126,7 @@ export function NewsWidget({ config }: { config?: Record<string, unknown> }) {
           display: 'flex', flexDirection: 'column',
           justifyContent: 'center',
           overflow: 'hidden',
-          background: 'rgba(255,255,255,0.5)', color: '#1a1a1a',
+          background: isLiquid ? 'transparent' : 'rgba(255,255,255,0.5)', color: '#1a1a1a',
         }}>
           {list.length > 0 ? list.map((item, i) => (
             <div key={item.index} style={{

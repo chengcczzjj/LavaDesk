@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { FrostedGlassBackground } from '../FrostedGlassBackground'
+import { FrostedGlassBackground, useEffectiveGlassMaterial } from '../FrostedGlassBackground'
 
 export function CalendarWidget() {
   const [now, setNow] = useState(new Date())
+  const isLiquid = useEffectiveGlassMaterial() === 'liquid'
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000)
@@ -19,8 +20,9 @@ export function CalendarWidget() {
         width: '100%',
         height: '100%',
         position: 'relative',
-        borderRadius: 16,
-        border: '1px solid rgba(0,0,0,0.08)',
+        borderRadius: isLiquid ? 22 : 16,
+        border: isLiquid ? 'none' : '1px solid rgba(0,0,0,0.08)',
+        boxShadow: isLiquid ? '0 20px 48px rgba(4, 10, 24, 0.22), 0 4px 12px rgba(4, 10, 24, 0.11)' : undefined,
         overflow: 'hidden',
         color: '#1a1a1a',
       }}

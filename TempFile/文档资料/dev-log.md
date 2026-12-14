@@ -5,6 +5,23 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 全组件打通 Apple Liquid Glass 无遮挡边缘、球形水滴与材质交互
+
+**变更摘要**: 用户确认新版 Apple Liquid Glass 视觉效果后，全面审计并打通所有玻璃桌面组件（Dock、图标收纳袋、日历、股票、热搜新闻、系统监控、快捷工具、白噪音球形按钮与悬浮菜单）的液态玻璃光学边缘、精确子元素坐标对齐、深浅色卡片与透明度零重影交互。
+
+**涉及模块**:
+- 组件无遮挡光学边（`Calendar.tsx` / `Stocks.tsx` / `News.tsx` / `SysMonitor.tsx` / `QuickTools.tsx` / `WhiteNoise.tsx` / `Canvas.tsx`）：在液态玻璃态下移除卡片外圈遮挡 `1.28px` 镜面边的 `1px` 深色边框并切换 `22px` 圆角与悬浮投影；`News` 顶栏内缩圆角并去除底栏多余白雾蒙层；`WhiteNoise` 默认玻璃态的 `48×48` 圆形按钮与悬浮菜单接入跨窗口抽帧球形液滴折射并注册画布抽帧需求。
+- 精确坐标、零重影与交互文案（`FrostedGlassBackground.tsx` / `liquidGlassRenderer.ts` / `DesktopIcons.tsx` / `FloatingToolbar.tsx` / `WidgetsPage.tsx`）：`FrostedGlassBackground` 跟踪元素真实视口矩形使偏移子组件（如悬浮菜单、圆按钮）像素级对齐底层壁纸；`parseOverlayTint` 改为按 alpha 加权提取颜色并支持深色高不透明度卡片；Dock 液态玻璃态在可见时固定容器 `opacity: 1` 消除半透明双影，带标题收纳袋去除顶栏 `backdrop-filter: blur(2px)` 保持顶部高光锐利；浮动工具栏动态切换“玻璃浓度 / 液态柔化”文案。
+
+**验证结果**:
+- `npm run check`、`npm run build:check`、`tests/release-contracts.test.mjs`、`tests/wallpaper-display.test.mjs`、`tests/shared-contracts.test.mjs`、`node --test tests/agent-docs.test.mjs`、`git diff --check` 通过；真实 Chromium WebGL2 全组件渲染零报错验证通过。
+- 已完成本地提交，待用户指示是否立即升版打包推送。
+
+**经验关联**: L07。
+**提交意图**: `feat(widgets): integrate unobstructed Apple Liquid Glass across all desktop widgets`
+
+---
+
 ## [2026-12-14] 基于 GitHub 开源光学方案重构多通道 WebGL2 Apple Liquid Glass
 
 **变更摘要**: 调研拆解 `iyinchao/liquid-glass-studio`、`0kzh/glisse`（iOS 26.1 3× 实测）、`bilalgursen/liquid-glass`、`rdev/liquid-glass-react` 与 `naughtyduk/liquidGL` 源码，纠正此前单通道外扩压缩与白雾光斑导致的“磨砂凹透镜”偏差，完整复刻苹果 `.clear` / `.regular` 双模态多通道 WebGL2 液态玻璃光学管线。

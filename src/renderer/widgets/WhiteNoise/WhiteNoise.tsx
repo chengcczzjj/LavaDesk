@@ -4,6 +4,7 @@ import {
   Trees, Volume, Volume1, Volume2, VolumeX, Waves, Wind,
 } from 'lucide-react'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { FrostedGlassBackground, useEffectiveGlassMaterial } from '../FrostedGlassBackground'
 import { COLOR_THEMES } from '../shared/constants'
 import { toRendererPublicUrl } from '@shared/asset-url'
 
@@ -39,6 +40,8 @@ interface WhiteNoiseWidgetProps {
 
 export function WhiteNoiseWidget({ config }: WhiteNoiseWidgetProps) {
   const style = (config?.style as string) || 'glass'
+  const isGlassStyle = style === 'glass'
+  const isLiquid = useEffectiveGlassMaterial() === 'liquid'
   const themeId = (config?.themeId as string) || 'white'
   const darkMode = (config?.darkMode as boolean) ?? false
   const opacity = (config?.opacity as number) ?? 1
@@ -157,7 +160,10 @@ export function WhiteNoiseWidget({ config }: WhiteNoiseWidgetProps) {
     switch (style) {
       case 'cd': return darkMode ? 'bg-gradient-to-tr from-slate-800 via-slate-700 to-slate-800 border-slate-700 ring-white/10' : 'bg-gradient-to-tr from-slate-200 via-white to-slate-300 border-slate-300 ring-white/50'
       case 'minimal': return darkMode ? 'bg-slate-900 border-slate-800 shadow-xl ring-white/5' : 'bg-white border-slate-100 shadow-xl ring-black/5'
-      case 'glass': default: return darkMode ? 'bg-black/40 border-white/10 shadow-xl ring-black/20' : 'bg-white/40 border-white/20 shadow-xl ring-white/10'
+      case 'glass':
+      default:
+        if (isLiquid) return 'bg-transparent border-transparent shadow-2xl ring-white/25'
+        return darkMode ? 'bg-black/40 border-white/10 shadow-xl ring-black/20' : 'bg-white/40 border-white/20 shadow-xl ring-white/10'
     }
   }
 
@@ -167,7 +173,10 @@ export function WhiteNoiseWidget({ config }: WhiteNoiseWidgetProps) {
     switch (style) {
       case 'cd': return 'bg-gradient-to-br from-indigo-400 via-purple-400 to-pink-400 opacity-80'
       case 'minimal': return darkMode ? 'bg-slate-800' : 'bg-slate-200'
-      case 'glass': default: return darkMode ? 'bg-black/30 border border-white/10' : 'bg-white/30 border border-white/20'
+      case 'glass':
+      default:
+        if (isLiquid) return darkMode ? 'bg-black/20 border border-white/15' : 'bg-white/20 border border-white/30'
+        return darkMode ? 'bg-black/30 border border-white/10' : 'bg-white/30 border border-white/20'
     }
   }
 
@@ -195,12 +204,23 @@ export function WhiteNoiseWidget({ config }: WhiteNoiseWidgetProps) {
           }}
           title={isPlaying ? `${currentSound?.label ?? ''}${remainingMs !== null ? ` · ${formatRemaining(remainingMs)}后停止` : ''}（点击暂停）` : `播放${currentSound?.label ?? '白噪音'}`}
           aria-label={isPlaying ? '暂停白噪音' : '播放白噪音'}
-          className="group relative w-12 h-12 rounded-full flex items-center justify-center backdrop-blur-md transition-transform active:scale-95 hover:scale-105"
+          className="group relative w-12 h-12 rounded-full flex items-center justify-center transition-transform active:scale-95 hover:scale-105"
         >
           {isPlaying && (
             <div className="absolute -inset-1 rounded-full border-2 border-white/60 animate-[ping_2.6s_cubic-bezier(0,0,0.2,1)_infinite] motion-reduce:hidden pointer-events-none" />
           )}
-          <div className={`absolute inset-0 rounded-full border-[3px] shadow-xl group-hover:ring-2 transition-all duration-200 ${getButtonStyle()}`} style={{ opacity }} />
+          <div
+            className={`absolute inset-0 rounded-full overflow-hidden ${isGlassStyle && isLiquid ? '' : 'border-[3px]'} shadow-xl group-hover:ring-2 transition-all duration-200 ${getButtonStyle()}`}
+            style={{ opacity: isGlassStyle && isLiquid ? (opacity <= 0.12 ? 0.15 : 1) : opacity }}
+          >
+            {isGlassStyle && (
+              <FrostedGlassBackground
+                strongRefraction
+                blurPx={16}
+                overlayColor={darkMode ? 'rgba(15, 23, 42, 0.34)' : `rgba(255, 255, 255, ${(0.20 * opacity).toFixed(3)})`}
+              />
+            )}
+          </div>
           {remainingMs !== null && (
             <svg className="absolute -inset-[3px] w-[54px] h-[54px] -rotate-90 pointer-events-none z-20" viewBox="0 0 54 54" aria-hidden="true">
               <circle cx="27" cy="27" r="25" fill="none" stroke="rgba(251,146,60,0.95)" strokeWidth="2.5" strokeLinecap="round"
@@ -221,21 +241,33 @@ export function WhiteNoiseWidget({ config }: WhiteNoiseWidgetProps) {
       <AnimatePresence>
         {showMenu && (
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.95 }}
-            transition={{ duration: 0.2, ease: 'circOut' }}
-            className={`absolute bottom-full mb-4 w-48 ${darkMode ? 'bg-black/60 border-white/10' : 'bg-white/60 border-white/20'} backdrop-blur-xl border rounded-2xl shadow-2xl z-50 overflow-hidden flex flex-col right-0 origin-bottom-right`}
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: 'circOut' }}
+            className={`absolute bottom-full mb-4 w-48 ${
+              isGlassStyle && isLiquid
+                ? 'bg-transparent border-none'
+                : darkMode
+                  ? 'bg-black/60 border-white/10 border backdrop-blur-xl'
+                  : 'bg-white/60 border-white/20 border backdrop-blur-xl'
+            } rounded-2xl shadow-2xl z-50 overflow-hidden flex flex-col right-0 origin-bottom-right`}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <div className={`flex items-center justify-between px-3 py-1.5 border-b ${darkMode ? 'border-white/10 bg-white/5' : 'border-black/5 bg-black/5'}`}>
+            {isGlassStyle && (
+              <FrostedGlassBackground
+                blurPx={22}
+                overlayColor={darkMode ? 'rgba(15, 23, 42, 0.68)' : 'rgba(255, 255, 255, 0.72)'}
+              />
+            )}
+            <div className={`relative z-10 flex items-center justify-between px-3 py-1.5 border-b ${darkMode ? 'border-white/10 bg-white/5' : 'border-black/5 bg-black/5'}`}>
               <span className={`text-[10px] font-bold tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>音量 {Math.round(VOLUMES[volumeLevel] * 100)}%</span>
               <button onClick={toggleVolume} className={`w-6 h-6 flex items-center justify-center rounded-full transition-colors ${darkMode ? 'bg-white/10 hover:bg-white/20 text-slate-300' : 'bg-black/5 hover:bg-black/10 text-slate-700'}`} title="切换音量档位">
                 {getVolumeIcon()}
               </button>
             </div>
-            <div ref={soundListRef} className="max-h-[160px] overflow-y-auto p-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" onWheel={(e) => { e.currentTarget.scrollTop += e.deltaY; e.stopPropagation() }}>
+            <div ref={soundListRef} className="relative z-10 max-h-[160px] overflow-y-auto p-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" onWheel={(e) => { e.currentTarget.scrollTop += e.deltaY; e.stopPropagation() }}>
               {SOUNDS.map((sound) => (
                 <button
                   key={sound.id}
@@ -248,7 +280,7 @@ export function WhiteNoiseWidget({ config }: WhiteNoiseWidgetProps) {
                 </button>
               ))}
             </div>
-            <div className={`px-3 py-2 border-t ${darkMode ? 'border-white/10' : 'border-black/5'}`}>
+            <div className={`relative z-10 px-3 py-2 border-t ${darkMode ? 'border-white/10' : 'border-black/5'}`}>
               <div className={`flex items-center gap-1.5 mb-1.5 text-[10px] font-bold tracking-wider ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                 <Timer size={11} />
                 <span>{remainingMs !== null ? `${formatRemaining(remainingMs)}后停止` : '定时关闭'}</span>

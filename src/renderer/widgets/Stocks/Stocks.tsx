@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { TrendingUp } from 'lucide-react'
-import { FrostedGlassBackground } from '../FrostedGlassBackground'
+import { FrostedGlassBackground, useEffectiveGlassMaterial } from '../FrostedGlassBackground'
 import type { StockItem, StockSymbol } from '@shared/types'
 import { normalizeStockSymbols, POPULAR_A_SHARE_SYMBOLS } from '@shared/stock-symbols'
 
@@ -10,6 +10,7 @@ const DEFAULT_REFRESH = 30 // 秒
 const MAX_DISPLAY = 6
 
 export function StocksWidget({ config, entering = false }: { config?: Record<string, unknown>; entering?: boolean }) {
+  const isLiquid = useEffectiveGlassMaterial() === 'liquid'
   const hasConfiguredSymbols = Object.prototype.hasOwnProperty.call(config ?? {}, 'symbols')
   const normalizedSymbols = useMemo(() => normalizeStockSymbols(config?.symbols), [config?.symbols])
   const symbols = hasConfiguredSymbols ? normalizedSymbols : DEFAULT_SYMBOLS
@@ -73,8 +74,9 @@ export function StocksWidget({ config, entering = false }: { config?: Record<str
         width: '100%',
         height: '100%',
         position: 'relative',
-        borderRadius: 16,
-        border: '1px solid rgba(0,0,0,0.08)',
+        borderRadius: isLiquid ? 22 : 16,
+        border: isLiquid ? 'none' : '1px solid rgba(0,0,0,0.08)',
+        boxShadow: isLiquid ? '0 20px 48px rgba(4, 10, 24, 0.22), 0 4px 12px rgba(4, 10, 24, 0.11)' : undefined,
         overflow: 'hidden',
         color: '#1a1a1a',
       }}

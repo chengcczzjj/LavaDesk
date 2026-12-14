@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FolderOpen, Loader2, Monitor, Scissors, Settings, StickyNote, Trash2, X } from 'lucide-react'
-import { FrostedGlassBackground } from '../FrostedGlassBackground'
+import { FrostedGlassBackground, useEffectiveGlassMaterial } from '../FrostedGlassBackground'
 import './quick-tools.css'
 
 type ToolState = 'idle' | 'running' | 'done' | 'error'
@@ -66,6 +66,7 @@ const TOOLS: QuickTool[] = [
 ]
 
 export function QuickToolsWidget() {
+  const isLiquid = useEffectiveGlassMaterial() === 'liquid'
   const [states, setStates] = useState<Record<string, ToolState>>({})
   const timers = useRef<Record<string, number>>({})
 
@@ -88,7 +89,7 @@ export function QuickToolsWidget() {
   }
 
   return (
-    <div className="qtools">
+    <div className={isLiquid ? 'qtools qtools--liquid' : 'qtools'}>
       <FrostedGlassBackground />
       <div className="qtools__grid" role="toolbar" aria-label="快捷工具">
         {TOOLS.map((tool) => {

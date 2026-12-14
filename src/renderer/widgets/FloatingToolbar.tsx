@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CopyCheck, EyeOff, LayoutTemplate, Moon, Palette, SlidersHorizontal, Sparkles, Sun, Trash2, Volume, Volume1, Volume2, VolumeX, ZoomIn } from 'lucide-react'
+import { useEffectiveGlassMaterial } from './FrostedGlassBackground'
 import { COLOR_THEMES, getStylesForType } from './shared/constants'
 
 type PopoverName = 'style' | 'theme' | 'storage' | 'storageStyle' | 'dockStyle' | 'dockColor' | 'dockGlass' | 'dockScale'
@@ -38,6 +39,7 @@ export function FloatingToolbar({
   const storageOpacity = readNumber(config.storageOpacity, 0.08, 0.02, 0.22)
   const storageBlur = readNumber(config.storageBlur, 15, 6, 32)
   const storageGlassMaterial = readGlassMaterialChoice(config.storageGlassMaterial)
+  const isStorageLiquid = useEffectiveGlassMaterial(storageGlassMaterial) === 'liquid'
   const storageStyle = config.storageStyle === 'titled' ? 'titled' : 'plain'
   const storageTitle = typeof config.storageTitle === 'string' ? config.storageTitle : '图标收纳'
   const storageHideLabels = config.storageHideLabels === true
@@ -46,6 +48,7 @@ export function FloatingToolbar({
   const dockOpacity = readNumber(config.dockOpacity, 0.18, 0, 0.24)
   const dockBlur = readNumber(config.dockBlur, 16, 6, 32)
   const dockGlassMaterial = readGlassMaterialChoice(config.dockGlassMaterial)
+  const isDockLiquid = useEffectiveGlassMaterial(dockGlassMaterial) === 'liquid'
   const dockStyle = config.dockStyle === 'trapezoid' ? 'trapezoid' : 'glass'
   const dockReflection = config.dockReflection === true
   const dockHoverScale = readNumber(config.dockHoverScale, 1.58, 1.1, 2.1)
@@ -243,7 +246,7 @@ export function FloatingToolbar({
                   onChange={(value) => updateStorageConfig({ storageTintStrength: value })}
                 />
                 <StorageSlider
-                  label="透明度"
+                  label={isStorageLiquid ? '玻璃浓度' : '透明度'}
                   value={storageOpacity}
                   min={0.02}
                   max={0.22}
@@ -252,7 +255,7 @@ export function FloatingToolbar({
                   onChange={(value) => updateStorageConfig({ storageOpacity: value })}
                 />
                 <StorageSlider
-                  label="模糊"
+                  label={isStorageLiquid ? '液态柔化' : '模糊'}
                   value={storageBlur}
                   min={6}
                   max={32}
@@ -409,7 +412,7 @@ export function FloatingToolbar({
                   onChange={(value) => updateConfig({ dockGlassMaterial: value })}
                 />
                 <StorageSlider
-                  label="透明度"
+                  label={isDockLiquid ? '玻璃浓度' : '透明度'}
                   value={dockOpacity}
                   min={0}
                   max={0.24}
@@ -418,7 +421,7 @@ export function FloatingToolbar({
                   onChange={(value) => updateConfig({ dockOpacity: value })}
                 />
                 <StorageSlider
-                  label="模糊"
+                  label={isDockLiquid ? '液态柔化' : '模糊'}
                   value={dockBlur}
                   min={6}
                   max={32}

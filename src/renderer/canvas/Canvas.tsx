@@ -698,10 +698,17 @@ export function Canvas() {
 
   useEffect(() => {
     const glassTypes = new Set([
-      'calendar', 'news', 'stocks', 'quicktools', 'sysmonitor',
+      'calendar', 'news', 'stocks', 'quicktools', 'sysmonitor', 'whitenoise',
       'desktop-icons-box', 'desktop-icons-horizontal', 'desktop-icons-adaptive', 'desktop-icons-dock',
     ])
-    const activeGlassWidgets = widgets.filter((widget) => widget.enabled && glassTypes.has(widget.type))
+    const activeGlassWidgets = widgets.filter((widget) => {
+      if (!widget.enabled || !glassTypes.has(widget.type)) return false
+      if (widget.type === 'whitenoise') {
+        const wnStyle = typeof widget.config?.style === 'string' ? widget.config.style : 'glass'
+        return wnStyle === 'glass'
+      }
+      return true
+    })
     const demanded = activeGlassWidgets.length > 0
     const liquidDemanded = demanded && activeGlassWidgets.some((widget) => {
       if (widget.type === 'desktop-icons-dock') {

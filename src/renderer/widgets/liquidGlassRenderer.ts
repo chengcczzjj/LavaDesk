@@ -6,14 +6,15 @@ export interface ParsedOverlayTint {
   b: number
   alpha: number
   isCard: boolean
+  isDarkCard: boolean
 }
 
 export interface LiquidGlassRenderParams {
   targetCanvas: HTMLCanvasElement
   frame: ProcessedWallpaperFrame
-  /** Widget screen-space top-left X (window.screenX + pos.x) */
+  /** Widget screen-space top-left X (window.screenX + rect.left) */
   widgetScreenX: number
-  /** Widget screen-space top-left Y (window.screenY + pos.y) */
+  /** Widget screen-space top-left Y (window.screenY + rect.top) */
   widgetScreenY: number
   /** Widget CSS width in px */
   width: number
@@ -32,14 +33,15 @@ export interface LiquidGlassRenderParams {
 const RGBA_STOP_REGEX = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)/gi
 
 /**
- * Extract average RGB tint and opacity from either an `rgba(...)` color or a
- * multi-stop `linear-gradient(...)` overlay string.
+ * Extract alpha-weighted RGB tint and opacity from either an `rgba(...)` color
+ * or a multi-stop `linear-gradient(...)` overlay string so zero-alpha stops
+ * never pollute clear glass with disabled tint colors.
  */
 export function parseOverlayTint(overlayColor: string): ParsedOverlayTint {
   RGBA_STOP_REGEX.lastIndex = 0
-  let sumR = 0
-  let sumG = 0
-  let sumB = 0
+  let weightedR = 0
+  let weightedG = 0
+  let weightedB = 0
   let sumA = 0
   let maxA = 0
   let count = 0
@@ -50,9 +52,9 @@ export function parseOverlayTint(overlayColor: string): ParsedOverlayTint {
     const g = Math.min(255, Math.max(0, Number(match[2]))) / 255
     const b = Math.min(255, Math.max(0, Number(match[3]))) / 255
     const a = match[4] !== undefined ? Math.min(1, Math.max(0, Number(match[4]))) : 1
-    sumR += r
-    sumG += g
-    sumB += b
+    weightedR += r * a
+    weightedG += g * a
+    weightedB += b * a
     sumA += a
     if (a > maxA) maxA = a
     count += 1
@@ -60,19 +62,24 @@ export function parseOverlayTint(overlayColor: string): ParsedOverlayTint {
   }
 
   if (count === 0) {
-    return { r: 1, g: 1, b: 1, alpha: 0.14, isCard: false }
+    return { r: 1, g: 1, b: 1, alpha: 0.14, isCard: false, isDarkCard: false }
   }
 
+  const r = sumA > 1e-5 ? weightedR / sumA : 1
+  const g = sumA > 1e-5 ? weightedG / sumA : 1
+  const b = sumA > 1e-5 ? weightedB / sumA : 1
   const avgA = sumA / count
+  const tintLuma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  const highAlpha = maxA >= 0.48
   return {
-    r: sumR / count,
-    g: sumG / count,
-    b: sumB / count,
+    r,
+    g,
+    b,
     alpha: avgA,
-    // Card widgets (Calendar, Stocks, News, QuickTools, SysMonitor) pass >=0.55 opaque white
-    // overlays because their foreground typography uses dark ink (#1a1a1a), matching Apple's
-    // SwiftUI `.glassEffect(.regular)` variant; Dock / Icon Storage / Clock use `.glassEffect(.clear)`.
-    isCard: maxA >= 0.48,
+    // Card widgets (Calendar, Stocks, News, QuickTools, SysMonitor, popover menus) pass >=0.48
+    // overlays for high text legibility, matching Apple SwiftUI `.glassEffect(.regular)`.
+    isCard: highAlpha,
+    isDarkCard: highAlpha && tintLuma < 0.42,
   }
 }
 
@@ -262,9 +269,10 @@ void main() {
     ? sign(c) * normalize(qRim + vec2(1e-6))
     : (qRim.x > qRim.y ? vec2(sign(c.x), 0.0) : vec2(0.0, sign(c.y)));
 
-  // Bezel thickness (iyinchao refThickness = 20..30px; 0kzh/glisse depth = min(0.30 * minDim, 34px))
+  // Bezel thickness (iyinchao refThickness = 20..30px; 0kzh/glisse depth = min(0.30 * minDim, 32px),
+  // capped at 0.44 * minDim so compact 48px spherical buttons also form a smooth convex droplet)
   float minDim = min(u_widgetSize.x, u_widgetSize.y);
-  float refThickness = clamp(minDim * (u_strong > 0.5 ? 0.31 : 0.24), 16.0, 32.0);
+  float refThickness = min(clamp(minDim * (u_strong > 0.5 ? 0.31 : 0.24), 11.0, 32.0), max(4.0, minDim * 0.44));
 
   // Crease-free refraction normal (0kzh/glisse lens.ts 'turn = max(radius, depth)'):
   // prevents 45-degree medial-axis corner seams whenever refThickness > cornerRadius!
@@ -298,10 +306,10 @@ void main() {
   vec2 spreadUV = (-refractN * (pullPx * dispersionRatio)) * invMonitor;
 
   // Optical clarity layering:
-  // - '.clear' glass (Dock, Icon Storage, Clock): silky ~2.4px optical water interior (u_clearBlurBg),
+  // - '.clear' glass (Dock, Icon Storage, Orb): silky ~2.4px optical water interior (u_clearBlurBg),
   //   blending crisp raw texture along the outermost 7px meniscus lip for jewel sharpness.
-  // - '.regular' cards (Calendar, News, Stocks): refracting crystal rim transitioning smoothly
-  //   into silky 16px Gaussian interior plateau for dark #1a1a1a ink legibility.
+  // - '.regular' cards (Calendar, News, Stocks, SysMonitor, QuickTools): refracting crystal rim
+  //   transitioning smoothly into silky 16px Gaussian interior plateau for text legibility.
   float bezelProgress = clamp(inset / refThickness, 0.0, 1.0);
   float rawLipWeight = (1.0 - u_isCard) * 0.56 * (1.0 - smoothstep(0.0, 7.0, inset));
   float regularPlateauWeight = u_isCard > 0.5
@@ -315,21 +323,19 @@ void main() {
   float satBoost = u_isCard > 0.5 ? 1.48 : 1.40;
   col = clamp(mix(vec3(luma), col, satBoost), 0.0, 1.0);
 
-  // Adaptive material body tint:
-  // - '.clear' mode keeps water-pure transparency (iyinchao tint.a = 0..0.06, zero milky fog!)
-  // - '.regular' card mode applies Apple's 0.58..0.66 luminous card frost in the interior
-  //   while leaving the outer 10px refractive bezel clear enough to bend background color!
+  // Adaptive material body tint (supports light regular cards, dark regular cards, and clear/tinted capsules):
+  float tintLuma = dot(u_tint.rgb, vec3(0.2126, 0.7152, 0.0722));
   if (u_isCard > 0.5) {
     float cardCore = smoothstep(0.0, 0.52, bezelProgress);
-    float cardAlpha = mix(0.22, clamp(u_tint.a * 0.74, 0.54, 0.68), cardCore);
-    cardAlpha = clamp(cardAlpha + (1.0 - luma) * 0.10 * cardCore, 0.20, 0.74);
+    float cardAlpha = mix(0.22, clamp(u_tint.a * 0.74, 0.52, 0.68), cardCore);
+    float contrastAssist = tintLuma < 0.42 ? luma * 0.12 : (1.0 - luma) * 0.10;
+    cardAlpha = clamp(cardAlpha + contrastAssist * cardCore, 0.20, 0.74);
     col = mix(col, u_tint.rgb, cardAlpha);
   } else {
-    // Detect if user selected a custom non-white color tint vs default clear white
     float colorChroma = max(max(u_tint.r, u_tint.g), u_tint.b) - min(min(u_tint.r, u_tint.g), u_tint.b);
-    float clearAlpha = colorChroma > 0.08
-      ? clamp(u_tint.a * 0.55, 0.04, 0.24)
-      : clamp((u_tint.a - 0.06) * 0.35 + 0.035, 0.025, 0.10);
+    float clearAlpha = (colorChroma > 0.08 || tintLuma < 0.55)
+      ? clamp(u_tint.a * 0.60, 0.03, 0.26)
+      : clamp(u_tint.a * 0.48 + 0.008, 0.015, 0.14);
     col = mix(col, u_tint.rgb, clearAlpha);
   }
 

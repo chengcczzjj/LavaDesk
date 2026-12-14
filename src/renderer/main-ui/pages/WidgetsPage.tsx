@@ -316,7 +316,7 @@ export function WidgetsPage({ subPage }: { subPage: string }) {
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
                   {glassMaterial === 'liquid'
-                    ? '液态玻璃：对动态壁纸进行曲面边缘光学折射 + 菲涅尔高光棱镜反射（Dock 与收纳袋也可在右键工具栏单独覆盖）'
+                    ? '液态玻璃：复刻 Apple 曲面斯涅尔向内液滴折射、7 波长光谱色散与 LCH 感知对角镜面高光（Dock 与收纳袋可在右键工具栏单独覆盖）'
                     : '经典毛玻璃：柔和均匀磨砂模糊，通透耐看（Dock 与收纳袋也可在右键工具栏单独切换液态玻璃）'}
                 </div>
               </div>

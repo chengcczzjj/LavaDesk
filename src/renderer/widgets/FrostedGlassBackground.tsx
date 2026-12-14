@@ -12,14 +12,18 @@ import {
   subscribeLiquidFallbackReady,
 } from './liquidGlassRenderer'
 
+export function useEffectiveGlassMaterial(material?: GlassMaterial | 'auto'): GlassMaterial {
+  const globalMaterial = useContext(GlassMaterialCtx)
+  return material && material !== 'auto' ? material : globalMaterial
+}
+
 /**
  * 光学玻璃背景层：支持「经典毛玻璃（frosted）」与「苹果光学折射液态玻璃（liquid）」。
  *
  * - frosted：双缓冲 ping-pong <img> 采样预模糊壁纸帧，后台解码完成后原子切换层级，
  *   彻底杜绝透明窗口换帧时漏出底层高清壁纸造成的闪烁。
- * - liquid：由单例 WebGL2 物理光学着色器按组件真实像素尺寸与圆角半径实时追踪斯涅尔折射、
- *   三通道色散（RGB Dispersion）、可变微扩散与各向异性菲涅尔镜面边缘高光，同步 copy 到
- *   <canvas> 零闪烁呈现。
+ * - liquid：由多通道 WebGL2 物理光学着色器按组件真实像素尺寸、屏幕精确偏移与圆角半径
+ *   实时追踪斯涅尔向内折射、7 波长光谱色散与 CIE LCH 对角镜面高光，同步 copy 到 <canvas> 零闪烁呈现。
  */
 export function FrostedGlassBackground({
   overlayColor = 'rgba(255,255,255,0.85)',
@@ -41,12 +45,17 @@ export function FrostedGlassBackground({
   const wasLiquidRef = useRef(false)
   const swapTokenRef = useRef(0)
   const appliedFrameRef = useRef<string | null>(null)
-  const metricsRef = useRef({ width: 0, height: 0, cornerRadius: 18 })
+  const metricsRef = useRef({
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+    cornerRadius: 18,
+    hasBox: false,
+  })
 
   const pos = useContext(WidgetPosCtx)
-  const globalMaterial = useContext(GlassMaterialCtx)
-  const effectiveMaterial: GlassMaterial =
-    material && material !== 'auto' ? material : globalMaterial
+  const effectiveMaterial = useEffectiveGlassMaterial(material)
   const isLiquid = effectiveMaterial === 'liquid'
 
   const extraBlurPx = Math.sqrt(Math.max(0, blurPx ** 2 - BASE_WALLPAPER_FRAME_BLUR_PX ** 2))
@@ -61,10 +70,15 @@ export function FrostedGlassBackground({
     if (!root) return
     const rect = root.getBoundingClientRect()
     const computedRadius = Number.parseFloat(window.getComputedStyle(root).borderTopLeftRadius)
+    const width = rect.width || root.offsetWidth || 0
+    const height = rect.height || root.offsetHeight || 0
     metricsRef.current = {
-      width: rect.width || root.offsetWidth || 0,
-      height: rect.height || root.offsetHeight || 0,
+      left: rect.width > 0 ? rect.left : positionRef.current.x,
+      top: rect.height > 0 ? rect.top : positionRef.current.y,
+      width,
+      height,
       cornerRadius: Number.isFinite(computedRadius) && computedRadius > 0 ? computedRadius : 18,
+      hasBox: width > 1 && height > 1,
     }
   }
 
@@ -77,16 +91,18 @@ export function FrostedGlassBackground({
       overlayColor: currentOverlay,
       strongRefraction: currentStrong,
     } = propsRef.current
-    const widgetX = window.screenX + currentPos.x
-    const widgetY = window.screenY + currentPos.y
+    if (!metricsRef.current.hasBox) {
+      measureRootMetrics()
+    }
+    const localLeft = metricsRef.current.hasBox ? metricsRef.current.left : currentPos.x
+    const localTop = metricsRef.current.hasBox ? metricsRef.current.top : currentPos.y
+    const widgetX = window.screenX + localLeft
+    const widgetY = window.screenY + localTop
     const selected = getWallpaperFrameAt(widgetX, widgetY)
 
     if (liquidMode) {
       const targetCanvas = liquidCanvasRef.current
       if (!targetCanvas || !selected) return
-      if (metricsRef.current.width <= 1 || metricsRef.current.height <= 1) {
-        measureRootMetrics()
-      }
       const { width, height, cornerRadius } = metricsRef.current
       renderLiquidGlassToCanvas({
         targetCanvas,
@@ -191,7 +207,7 @@ export function FrostedGlassBackground({
     if (!root || typeof ResizeObserver === 'undefined') return undefined
     const observer = new ResizeObserver(() => {
       measureRootMetrics()
-      if (propsRef.current.isLiquid) applyLatestFrameRef.current()
+      applyLatestFrameRef.current()
     })
     observer.observe(root)
     return () => observer.disconnect()
@@ -202,9 +218,8 @@ export function FrostedGlassBackground({
       // Force fresh frosted sync only when actually switching back from liquid to frosted
       appliedFrameRef.current = null
       hasPaintedFrostedRef.current = false
-    } else if (isLiquid) {
-      measureRootMetrics()
     }
+    measureRootMetrics()
     wasLiquidRef.current = isLiquid
     applyLatestFrameRef.current()
   }, [pos.x, pos.y, isLiquid, blurPx, overlayColor, strongRefraction])

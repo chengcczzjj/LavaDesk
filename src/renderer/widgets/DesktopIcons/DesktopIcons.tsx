@@ -772,7 +772,9 @@ function DesktopIconsWidget({
           />
         ) : (
           <>
-            {storageAppearance?.chromeStyle === 'titled' && <StorageTitleBar title={storageAppearance.title} />}
+            {storageAppearance?.chromeStyle === 'titled' && (
+              <StorageTitleBar title={storageAppearance.title} isLiquid={isStorageLiquid} />
+            )}
             <StorageSurface
               key={`storage-${interactionEpoch}`}
               refEl={scrollRef}
@@ -1064,7 +1066,7 @@ function StorageHoverLabel({
   )
 }
 
-function StorageTitleBar({ title }: { title: string }) {
+function StorageTitleBar({ title, isLiquid = false }: { title: string; isLiquid?: boolean }) {
   return (
     <div
       data-widget-drag-handle
@@ -1078,11 +1080,13 @@ function StorageTitleBar({ title }: { title: string }) {
         alignItems: 'center',
         padding: '0 16px',
         cursor: 'grab',
-        background: 'linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.055))',
-        borderBottom: '1px solid rgba(255,255,255,0.16)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)',
-        backdropFilter: 'blur(2px)',
-        WebkitBackdropFilter: 'blur(2px)',
+        background: isLiquid
+          ? 'linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.015))'
+          : 'linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.055))',
+        borderBottom: isLiquid ? '1px solid rgba(255,255,255,0.13)' : '1px solid rgba(255,255,255,0.16)',
+        boxShadow: isLiquid ? 'none' : 'inset 0 1px 0 rgba(255,255,255,0.18)',
+        backdropFilter: isLiquid ? undefined : 'blur(2px)',
+        WebkitBackdropFilter: isLiquid ? undefined : 'blur(2px)',
         pointerEvents: 'auto',
         zIndex: 2,
       }}
@@ -2027,15 +2031,16 @@ function dockChromeStyle(
   const isTrapezoid = appearance.chromeStyle === 'trapezoid'
   const presence = getDockChromePresence(appearance.opacity)
   if (isLiquid && !isTrapezoid) {
+    const hidden = appearance.opacity <= 0.005
     return {
       position: 'absolute',
       inset: 0,
       zIndex: 0,
-      opacity: presence,
-      borderRadius: 22,
+      opacity: hidden ? 0 : 1,
+      borderRadius: 24,
       overflow: 'hidden',
       border: active ? '1px solid rgba(125,211,252,0.68)' : 'none',
-      boxShadow: '0 20px 50px rgba(4,10,24,0.30), 0 4px 14px rgba(4,10,24,0.15)',
+      boxShadow: hidden ? 'none' : '0 20px 50px rgba(4,10,24,0.30), 0 4px 14px rgba(4,10,24,0.15)',
       background: 'transparent',
       pointerEvents: 'none',
     }
