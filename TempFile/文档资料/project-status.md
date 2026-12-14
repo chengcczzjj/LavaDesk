@@ -36,7 +36,7 @@
 | IPC/preload | 共享通道、角色化 bridge、sandbox 窗口（3 类角色） | 新增能力仍须同步校验与契约测试 |
 | 自动更新 | 启动后延迟检查、每 6 小时及唤醒后检查，失败按 2–60 分钟退避重试；发现新版本后台自动下载，完成后系统通知与托盘/侧栏“重启并更新”，安装由用户确认 | 配置/安全/重试契约已测试；真实网络中断与睡眠唤醒需实机观察 |
 | 开机启动 | 安装版注册启动项，设置可关闭 | 锁屏/开机恢复依赖 Windows 实机验证 |
-| 发行 | [1.3.0](../../doc/发布说明/1.3.0.md) 已远端发布并独立复核（上一版 [1.2.0](../../doc/发布说明/1.2.0.md)）；由 [Windows 发布流程](../../.github/workflows/release-windows.yml) 在 CI 构建并经 [verify-windows-release.mjs](../../scripts/verify-windows-release.mjs) 核验清单/哈希/asar 与三个渲染入口后发布 | 未在 Windows 实机覆盖安装验收；未配置 Windows 代码签名证书 |
+| 发行 | 版本号已升至 [1.3.1](../../doc/发布说明/1.3.1.md) 修复 Dock 背景换帧频闪（上一版 [1.3.0](../../doc/发布说明/1.3.0.md) 已远端发布）；由 [Windows 发布流程](../../.github/workflows/release-windows.yml) 在 CI 构建并经 [verify-windows-release.mjs](../../scripts/verify-windows-release.mjs) 核验清单/哈希/asar 与三个渲染入口后发布 | 未在 Windows 实机覆盖安装验收；未配置 Windows 代码签名证书 |
 
 ## 桌面组件与管理界面
 

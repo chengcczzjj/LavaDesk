@@ -38,6 +38,7 @@ export function FrostedGlassBackground({
   const liquidCanvasRef = useRef<HTMLCanvasElement>(null)
   const frontSlotRef = useRef<0 | 1>(0)
   const hasPaintedFrostedRef = useRef(false)
+  const wasLiquidRef = useRef(false)
   const swapTokenRef = useRef(0)
   const appliedFrameRef = useRef<string | null>(null)
   const metricsRef = useRef({ width: 0, height: 0, cornerRadius: 18 })
@@ -131,37 +132,38 @@ export function FrostedGlassBackground({
       return
     }
 
-    // First frame on mount: paint synchronously to the front slot immediately.
+    // First frame on mount: seed BOTH layers at opacity:1 so neither layer can ever
+    // expose the transparent window underneath during future z-index swaps.
     if (!hasPaintedFrostedRef.current) {
       const image = frontSlotRef.current === 0 ? imgA : imgB
       const back = frontSlotRef.current === 0 ? imgB : imgA
       image.style.zIndex = '2'
       image.style.opacity = '1'
       back.style.zIndex = '1'
-      back.style.opacity = '0'
+      back.style.opacity = '1'
       image.src = frame
+      back.src = frame
       hasPaintedFrostedRef.current = true
       return
     }
 
-    // Subsequent frames: decode into the hidden back buffer while the front buffer
-    // keeps displaying the previous blurred frame at 100% opacity — zero HD bleed-through.
+    // Subsequent frames: keep BOTH layers at opacity:1 permanently!
+    // Decode the incoming frame in the underneath layer (zIndex:1) while the front
+    // layer (zIndex:2) covers 100% of the widget, then swap zIndex after rasterization.
     const frontImage = frontSlotRef.current === 0 ? imgA : imgB
     const image = frontSlotRef.current === 0 ? imgB : imgA
     const token = ++swapTokenRef.current
     image.style.zIndex = '1'
-    image.style.opacity = '0'
+    image.style.opacity = '1'
     image.src = frame
 
     const commitSwap = () => {
       if (token !== swapTokenRef.current) return
-      image.style.zIndex = '2'
-      image.style.opacity = '1'
-      frontImage.style.zIndex = '1'
-      frontSlotRef.current = frontSlotRef.current === 0 ? 1 : 0
       window.requestAnimationFrame(() => {
         if (token !== swapTokenRef.current) return
-        frontImage.style.opacity = '0'
+        image.style.zIndex = '2'
+        frontImage.style.zIndex = '1'
+        frontSlotRef.current = frontSlotRef.current === 0 ? 1 : 0
       })
     }
 
@@ -196,13 +198,14 @@ export function FrostedGlassBackground({
   }, [])
 
   useLayoutEffect(() => {
-    if (!isLiquid) {
-      // Force fresh frosted sync when switching back from liquid mode
+    if (wasLiquidRef.current && !isLiquid) {
+      // Force fresh frosted sync only when actually switching back from liquid to frosted
       appliedFrameRef.current = null
       hasPaintedFrostedRef.current = false
-    } else {
+    } else if (isLiquid) {
       measureRootMetrics()
     }
+    wasLiquidRef.current = isLiquid
     applyLatestFrameRef.current()
   }, [pos.x, pos.y, isLiquid, blurPx, overlayColor, strongRefraction])
 
@@ -256,7 +259,7 @@ export function FrostedGlassBackground({
           />
           <img
             ref={imgBRef}
-            style={{ ...baseImgStyle, zIndex: 1, opacity: 0 }}
+            style={{ ...baseImgStyle, zIndex: 1, opacity: 1 }}
             alt=""
             aria-hidden
           />

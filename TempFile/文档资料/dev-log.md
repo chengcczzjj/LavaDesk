@@ -5,6 +5,23 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 升版 LavaDesk 1.3.1 紧急发布 Dock 背景闪烁修复
+
+**变更摘要**: 按用户要求先打包发布修复闪烁问题、同时重新调研 GitHub 高保真 Apple Liquid Glass 开源方案的指令，进一步加固毛玻璃双缓冲常驻不透明（`opacity: 1`）层级切换，升版至 `1.3.1` 并推送触发 Windows 云端打包发布。
+
+**涉及模块**:
+- `src/renderer/widgets/FrostedGlassBackground.tsx`: 双缓冲两层 `<img>` 始终保持 `opacity: 1` 且仅在实际从 `liquid` 切回 `frosted` 时重置首帧标记，后台 `decode()` 并经 `requestAnimationFrame` 光栅化后再交换 `zIndex`。
+- `package.json` / `package-lock.json` / `tests/release-contracts.test.mjs` / `doc/发布说明/1.3.1.md`: 升版至 `1.3.1` 并补充热修复发布说明。
+
+**验证结果**:
+- `npm run check`、`npm run build:check`、`node --experimental-strip-types --test tests/release-contracts.test.mjs`、`node --test tests/agent-docs.test.mjs`、`git diff --check` 通过。
+- 远端推送与 `Release Windows` `v1.3.1` 构建及更新源校验待提交推送后执行复核。
+
+**经验关联**: L07、L11。
+**提交意图**: `chore(release): bump version to 1.3.1 for Dock flicker hotfix`
+
+---
+
 ## [2026-12-14] 修复 Dock 背景换帧频闪并重做 WebGL2 苹果光学液态玻璃
 
 **变更摘要**: 响应 Windows 实机反馈，根除 1.3.0 中 Dock 背景高清/模糊交替频闪问题，并用单例 WebGL2 物理光学折射与色散着色器完整重做苹果 WWDC25 风格液态玻璃材质。
