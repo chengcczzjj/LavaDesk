@@ -5,6 +5,24 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 发布 LavaDesk 1.3.0
+
+**变更摘要**: 按用户“按 1.3.0 打包推送”授权，将 `main` 推进至 `064c052`（含 `82e8f6e` 架构精简、性能优化与液态玻璃升级）并触发 GitHub Actions Windows 发布工作流，完成 `v1.3.0` 远端安装包构建、GitHub Release 发布与自动更新源独立复核。
+
+**涉及模块**:
+- Git 与构建：`main` 推送至 `064c052efcb3f2aa76f3049245f9eb55fa7b446d`；`Release Windows` 运行 `49232183744` 在 `windows-latest` 上构建并在该提交创建 tag `v1.3.0`。
+- 发行体积：移除 AI/SQLite/桌宠等 20 项重型依赖后，NSIS 安装包由 1.2.0 的 `369,483,332 bytes` 降至 `323,662,868 bytes`（缩减约 43.70 MiB）。
+
+**验证结果**:
+- Windows 运行器（Run `49232183744`）：`npm test`、4 项隔离 Electron 冒烟测试（`SANDBOX`/`RENDERER`/`LIBRARY_TOOLBAR`/`FLOWWALL`）、NSIS 打包与 `verify-windows-release.mjs`（校验 `app.asar` 1.3.0 及三个渲染入口）全部通过。
+- 会话内独立复核：Release `v1.3.0` 非草稿/非预发布，tag 指向 `064c052`；`releases/latest` 跳转指向 `v1.3.0`；完整下载公网资产核验 `LavaDesk-Setup-1.3.0.exe`（`323,662,868 bytes`，SHA-512 与 `latest.yml` 完全一致，SHA-256 `8A83AB027EB92A3B295BA7594C031F94EE557521C420607713B675C4C2C0E195`）、`LavaDesk-Setup-1.3.0.exe.blockmap`（`339,361 bytes`）及 `latest.yml`（`345 bytes`）。
+- 未在 Windows 实机执行覆盖安装与动态壁纸高刷视觉验收。
+
+**经验关联**: L11、L18、L19。
+**提交意图**: `docs(release): record 1.3.0 remote delivery`
+
+---
+
 ## [2026-12-14] 升版 LavaDesk 1.3.0 并准备 Windows 云端打包发布
 
 **变更摘要**: 按用户“按 1.3.0 打包推送”指令，同步升级版本号至 `1.3.0`、补充发布说明并修正隔离 Electron 冒烟用例中的壁纸列表 mock，准备推送至远端并触发 GitHub Actions Windows 发布流程。

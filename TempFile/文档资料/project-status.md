@@ -1,7 +1,7 @@
 # LavaDesk 项目进展
 
-> 源码与构建验证：2026-12-13；最近本机安装验证：2026-09-05（1.1.12）。
-> 2026-12-13 架构精简与性能升级：整体移除 AI 对话、快捷对话窗口、工作区 Agent、SQLite 记忆库、像素桌宠及 20 个重型依赖，收敛为纯粹的动态壁纸与桌面组件软件；大幅优化冷启动与主进程常驻轮询开销、消除静态壁纸重复 `capturePage` 抽帧，深度优化 Dock 与图标收纳袋交互渲染，并新增动态壁纸**液态玻璃（Liquid Glass）**曲面边缘光学折射材质。
+> 源码与云端构建验证：2026-12-14（1.3.0）；最近本机安装验证：2026-09-05（1.1.12）。
+> 2026-12-14 发布 1.3.0（GitHub Actions `windows-latest` 在 `main` 的 `064c052` 构建并发布至 `chengcczzjj/LavaDesk` GitHub Release，安装包缩减约 43.7 MiB 至 308.67 MiB，远端三项资产哈希与更新源已独立复核）：整体移除 AI 对话、快捷对话窗口、工作区 Agent、SQLite 记忆库、像素桌宠及 20 个重型依赖，收敛为纯粹的动态壁纸与桌面组件软件；大幅优化冷启动与主进程常驻轮询开销、消除静态壁纸重复 `capturePage` 抽帧，深度优化 Dock 与图标收纳袋交互渲染，并新增动态壁纸**液态玻璃（Liquid Glass）**曲面边缘光学折射材质。
 > 1.2.0 起应用改名 LavaDesk（原灵月桌面 / LingyueDesk）：新安装标识、可执行文件与数据目录，首次启动自动迁移旧数据；便签拆分为独立软件 [LavaNotes](https://github.com/chengcczzjj/LavaNotes)。
 > 状态依据现有源码与开发记录，不使用无验收口径的完成百分比；“已实现”不等于所有设备场景均已实测。
 
@@ -36,7 +36,7 @@
 | IPC/preload | 共享通道、角色化 bridge、sandbox 窗口（3 类角色） | 新增能力仍须同步校验与契约测试 |
 | 自动更新 | 启动后延迟检查、每 6 小时及唤醒后检查，失败按 2–60 分钟退避重试；发现新版本后台自动下载，完成后系统通知与托盘/侧栏“重启并更新”，安装由用户确认 | 配置/安全/重试契约已测试；真实网络中断与睡眠唤醒需实机观察 |
 | 开机启动 | 安装版注册启动项，设置可关闭 | 锁屏/开机恢复依赖 Windows 实机验证 |
-| 发行 | 版本号已升至 [1.3.0](../../doc/发布说明/1.3.0.md)（上一版 [1.2.0](../../doc/发布说明/1.2.0.md)）；由 [Windows 发布流程](../../.github/workflows/release-windows.yml) 在 CI 构建并经 [verify-windows-release.mjs](../../scripts/verify-windows-release.mjs) 核验清单/哈希/asar 与三个渲染入口 | 远端构建与更新源可达性按当次发布工作流独立复核；未配置 Windows 代码签名证书 |
+| 发行 | [1.3.0](../../doc/发布说明/1.3.0.md) 已远端发布并独立复核（上一版 [1.2.0](../../doc/发布说明/1.2.0.md)）；由 [Windows 发布流程](../../.github/workflows/release-windows.yml) 在 CI 构建并经 [verify-windows-release.mjs](../../scripts/verify-windows-release.mjs) 核验清单/哈希/asar 与三个渲染入口后发布 | 未在 Windows 实机覆盖安装验收；未配置 Windows 代码签名证书 |
 
 ## 桌面组件与管理界面
 
