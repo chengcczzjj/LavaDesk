@@ -5,6 +5,24 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 升版 LavaDesk 1.3.0 并准备 Windows 云端打包发布
+
+**变更摘要**: 按用户“按 1.3.0 打包推送”指令，同步升级版本号至 `1.3.0`、补充发布说明并修正隔离 Electron 冒烟用例中的壁纸列表 mock，准备推送至远端并触发 GitHub Actions Windows 发布流程。
+
+**涉及模块**:
+- `package.json` / `package-lock.json` / `tests/release-contracts.test.mjs`: 版本号由 `1.2.0` 递增至 `1.3.0`，确保不覆盖已发布的 `v1.2.0` Release。
+- `doc/发布说明/1.3.0.md`: 新增 1.3.0 发布说明（液态玻璃材质、Dock/收纳袋丝滑度优化、启动与常驻性能减负、旧配置升级兼容）。
+- `tests/electron/flowwall.cjs`: 将 `wallpaperIpc` mock 由已移除的 `listWallpapersForTool` 同步为 `listAllWallpapers`，与 `flowwall-library.ts` 对齐。
+
+**验证结果**:
+- `npm run check`、`npm run build:check`、`node --test tests/agent-docs.test.mjs`、`node --experimental-strip-types --test tests/release-contracts.test.mjs`、`git diff --check` 全部通过。
+- 远端推送与 `Release Windows` 工作流构建、资产上传及 `latest.yml` 更新源校验待本条提交推送后执行复核。
+
+**经验关联**: L11。
+**提交意图**: `chore(release): bump version to 1.3.0`
+
+---
+
 ## [2026-12-13] 架构精简去 AI/桌宠、主进程与 Dock 深度性能优化及动态壁纸液态玻璃
 
 **变更摘要**: 按用户要求剥离全部与动态壁纸及桌面组件无关的冗余功能（AI 聊天、快捷对话窗口、工作区 Agent、SQLite 记忆库、像素桌宠及 20 个重型依赖），系统性治理冷启动与主进程常驻轮询开销，深度优化 Dock 与图标收纳袋交互渲染，并为动态壁纸组件新增程序化曲面边缘折射的液态玻璃（Liquid Glass）材质。

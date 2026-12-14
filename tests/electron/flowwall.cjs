@@ -70,7 +70,7 @@ async function run() {
         sanitizeUserDataSegment: (value, fallback) => value.replace(/[<>:"/\\|?*]/g, '_') || fallback,
       },
       '../ipc/wallpaperIpc': {
-        listWallpapersForTool: async () => library,
+        listAllWallpapers: async () => library,
         importWallpaperFile: async (filePath, meta) => {
           imports.push({ file: filePath.split(/[\\/]/).pop(), existed: existsSync(filePath), meta })
           const item = { id: `wp-${imports.length}` }
