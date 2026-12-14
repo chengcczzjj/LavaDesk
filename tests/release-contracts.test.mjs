@@ -239,7 +239,13 @@ test('liquid glass WebGL2 refraction, zero-flicker frosted double buffering and 
   assert.match(glassSource, /material\?: GlassMaterial/)
   assert.match(glassSource, /renderLiquidGlassToCanvas\(/)
 
-  // Singleton WebGL2 physical convex-squircle refraction + 3-channel dispersion + atomic copy blit
+  // Multi-pass WebGL2 separable Gaussian FBO + Snell inward squircle refraction +
+  // 7-tap spectral dispersion + CIE LCH perceptual glare + atomic copy blit
+  assert.match(rendererSource, /BLUR_FRAGMENT_SHADER_SOURCE/)
+  assert.match(rendererSource, /runSeparableGaussianBlur/)
+  assert.match(rendererSource, /SRGB_TO_LCH/)
+  assert.match(rendererSource, /LCH_TO_SRGB/)
+  assert.match(rendererSource, /safeAsin/)
   assert.match(rendererSource, /sdRoundedBox/)
   assert.match(rendererSource, /sampleDispersedBlur/)
   assert.match(rendererSource, /ctx2d\.globalCompositeOperation = 'copy'/)

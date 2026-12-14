@@ -60,13 +60,13 @@
 - 代码：[widget-order.ts](../../src/shared/widget-order.ts)、[widgetIpc.ts](../../src/main/ipc/widgetIpc.ts)。测试：[shared-contracts.test.mjs](../../tests/shared-contracts.test.mjs)。
 - 来源：2026-04-26 视觉尺寸、08-16 便利贴重做、08-30 显式层级、10-07 便签拆分。
 
-## L07 毛玻璃与液态玻璃管线：双缓冲零闪烁换帧、静态壁纸停表与 WebGL2 光学折射
+## L07 毛玻璃与液态玻璃管线：双缓冲零闪烁换帧、静态壁纸停表与多通道 WebGL2 苹果液态玻璃
 
 - 适用：透明窗口壁纸抽帧、双缓冲毛玻璃、苹果液态玻璃曲面折射与色散、常驻 CPU/GPU 开销。
-- 根因：透明窗口 `backdrop-filter` 不能代替另一个壁纸窗口的像素采样；在透明窗口内的实时换帧 `<img>` 上使用 `decoding="async"` 会在每次 `image.src = frame` 时先清空当前已绘制位图、等待后台 JPEG 解码，导致每帧交替漏出底层高清壁纸窗口与模糊图而剧烈频闪；拉伸固定方形 SVG `<feDisplacementMap>` 在宽扁 Dock（8:1）上会导致圆角严重变形，且非单调内拉位移（$\det J < 0$）会造成边缘图像翻转折叠成孤立气泡；静态图片壁纸若主进程 watchdog 持续判定“断帧”会引发 4fps `capturePage` 抽帧泄漏。
-- 当前约束：逐显示器传输帧和边界，静态 `image` 壁纸交付有效帧后主进程 `captureTimer` 立即停表。经典毛玻璃（`frosted`）严禁 `decoding="async"`，采用双缓冲 ping-pong `<img>` 在隐藏后备层完成 `image.decode()` 后原子提升层级、并在下一帧 `requestAnimationFrame` 才隐藏旧前景层，保持 768p / 4fps 低开销且彻底零闪烁。液态玻璃（`liquid`）由单例 WebGL2 物理着色器 [liquidGlassRenderer.ts](../../src/renderer/widgets/liquidGlassRenderer.ts) 按组件真实像素尺寸与圆角半径计算 `sdRoundedBox`、四阶超椭圆凸曲面法线、严格单调外扩压缩折射（$\det J > 1$）、三波长 RGB 色散、13-tap 空间可变微扩散（边缘锐利折射、中心丝滑可读）与各向异性菲涅尔边缘高光，经 `ctx2d.globalCompositeOperation = 'copy'` 原子写入 `<canvas>`；仅当存在可见液态玻璃组件时抽帧自动升至 1280p / 15fps，且 `wallpaperFrameStore` 直接复用 `ImageBitmap` 上传 GPU 并将 2D 毛玻璃 JPEG 重编码节流至 `>= 220ms`。
+- 根因：透明窗口 `backdrop-filter` 不能代替另一个壁纸窗口的像素采样；在透明窗口内的实时换帧 `<img>` 上使用 `decoding="async"` 会在每次 `image.src = frame` 时先清空已绘制位图，导致交替漏出底层高清壁纸窗口而剧烈频闪；拉伸固定方形 SVG `<feDisplacementMap>` 会在宽扁 Dock 上严重变形；若对液态玻璃改用向外（`+normal`）单调偏移叠加白雾光斑，物理上会退化为带磨砂雾感的凹透镜，缺失真苹果液态玻璃的向内凸透镜放大与边缘液滴弯月面倒影（Meniscus Inversion）；且当曲面厚度大于圆角半径（`refThickness > r`）时，直接取外边界 SDF 梯度会在圆角 45° 对角线处产生十字折痕。
+- 当前约束：逐显示器传输帧和边界，静态 `image` 壁纸交付有效帧后主进程 `captureTimer` 立即停表。经典毛玻璃（`frosted`）严禁 `decoding="async"`，两层双缓冲 `<img>` 常驻 `opacity: 1`，新帧在底层 `zIndex: 1` 完成 `image.decode()` 并经 `requestAnimationFrame` 光栅化后才交换 `zIndex`。液态玻璃（`liquid`）在 [liquidGlassRenderer.ts](../../src/renderer/widgets/liquidGlassRenderer.ts) 中参考 GitHub 开源实现 `iyinchao/liquid-glass-studio` 与 `0kzh/glisse`（iOS 26.1 3× 实测），按每帧壁纸预计算 `.clear`（~2.4px 光学润泽）与 `.regular`（~16px 护眼卡片高斯）两级两遍分离式高斯 FBO（组件绘制阶段零模糊循环）：组件着色器使用无折痕内转向半径 `turn = max(r, refThickness)`、斯涅尔向内凸透镜曲面折射（`-refractN * maxPull * (-tan(thetaT - thetaI))`）+ 中心微放大、7 波长连续光谱积分色散、**CIE LCH 感知空间明度/彩度提升高光**（`SRGB_TO_LCH` / `LCH_TO_SRGB`）与 `1.28px` `|nx + ny|` 对角各向异性镜面边，经 `ctx2d.globalCompositeOperation = 'copy'` 原子上屏。
 - 代码：[wallpaperFrameStore.ts](../../src/renderer/canvas/wallpaperFrameStore.ts)、[FrostedGlassBackground.tsx](../../src/renderer/widgets/FrostedGlassBackground.tsx)、[liquidGlassRenderer.ts](../../src/renderer/widgets/liquidGlassRenderer.ts)、[wallpaperIpc.ts](../../src/main/ipc/wallpaperIpc.ts)、[Wallpaper.tsx](../../src/renderer/wallpaper/Wallpaper.tsx)。测试：[release-contracts.test.mjs](../../tests/release-contracts.test.mjs)、[desktop-ipc-regressions.test.mjs](../../tests/desktop-ipc-regressions.test.mjs)。
-- 替代关系：2026-12-14 以双缓冲 `<img>` + 单例 WebGL2 逐像素超椭圆折射/色散着色器替代 12-13 的 `decoding="async"` 单 `<img>` 与 256×256 拉伸 SVG `<feDisplacementMap>` 方案。
+- 替代关系：2026-12-14 先以常驻 `opacity: 1` 双缓冲 `<img>` 替代 `decoding="async"` 单层换帧（1.3.1 已发布）；随后基于 `iyinchao/liquid-glass-studio` + `0kzh/glisse` 多通道分离高斯 FBO + 斯涅尔向内液滴折射 + CIE LCH 感知高光方案，替代此前单通道 `+normal` 外扩压缩与白雾光斑着色器。
 
 ## L08 桌面图标与 Dock：文件安全、Shell 语义、槽位中心缓存与按需悬停
 

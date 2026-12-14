@@ -5,6 +5,23 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 基于 GitHub 开源光学方案重构多通道 WebGL2 Apple Liquid Glass
+
+**变更摘要**: 调研拆解 `iyinchao/liquid-glass-studio`、`0kzh/glisse`（iOS 26.1 3× 实测）、`bilalgursen/liquid-glass`、`rdev/liquid-glass-react` 与 `naughtyduk/liquidGL` 源码，纠正此前单通道外扩压缩与白雾光斑导致的“磨砂凹透镜”偏差，完整复刻苹果 `.clear` / `.regular` 双模态多通道 WebGL2 液态玻璃光学管线。
+
+**涉及模块**:
+- `src/renderer/widgets/liquidGlassRenderer.ts`: 按每帧壁纸预计算 `.clear`（~2.4px 光学润泽）与 `.regular`（~16px 护眼高斯）两级两遍分离式高斯 FBO；组件着色器移植 `turn = max(r, refThickness)` 无折痕圆角法线、斯涅尔定律向内凸透镜液滴弯折（`-refractN * maxPull * (-tan(thetaT - thetaI))`）与 1.024x 中心微放大、7 波长连续光谱积分色散、`SRGB_TO_LCH` / `LCH_TO_SRGB` 感知空间高光及 `1.28px` iOS 26.1 `|nx + ny|` 对角镜面边，保留 `copy` 原子上屏零闪烁。
+- `tests/release-contracts.test.mjs`: 补充多通道高斯 FBO、斯涅尔 `safeAsin` 与 CIE LCH 色彩空间契约断言。
+
+**验证结果**:
+- `npm run check`、`npm run build:check`、`tests/release-contracts.test.mjs`、`tests/wallpaper-display.test.mjs`、`node --test tests/agent-docs.test.mjs`、`git diff --check` 通过；Chromium 2× Retina WebGL2 实机直出桌面与微距对比预览通过。
+- 本提交按规则仅本地提交待用户确认预览，尚未升版发布至远端 Release（远端当前最新已发布版本为 `1.3.1` 频闪热修复）。
+
+**经验关联**: L07。
+**提交意图**: `feat(widgets): replicate Apple Liquid Glass with multi-pass WebGL2 Snell and LCH pipeline`
+
+---
+
 ## [2026-12-14] 发布 LavaDesk 1.3.1 热修复 Dock 背景换帧频闪
 
 **变更摘要**: 按用户先发布闪烁热修复的授权，将 `main` 推进至 `aa14f42` 并触发 GitHub Actions Windows 发布工作流，完成 `v1.3.1` 远端安装包构建、GitHub Release 发布与自动更新源独立复核。
