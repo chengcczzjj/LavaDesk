@@ -5,6 +5,24 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 发布 LavaDesk 1.3.1 热修复 Dock 背景换帧频闪
+
+**变更摘要**: 按用户先发布闪烁热修复的授权，将 `main` 推进至 `aa14f42` 并触发 GitHub Actions Windows 发布工作流，完成 `v1.3.1` 远端安装包构建、GitHub Release 发布与自动更新源独立复核。
+
+**涉及模块**:
+- Git 与构建：`main` 推送至 `aa14f42e8f2a9b684b930f1dad5ddaacaeed778b`；`Release Windows` 运行 `49243855567` 在 `windows-latest` 上构建并在该提交创建 tag `v1.3.1`。
+- 解决故障：移除透明窗口毛玻璃 `<img>` 的 `decoding="async"` 并启用常驻不透明（`opacity: 1`）双缓冲后台 `decode()` 后原子换层，消除 `1.3.0` Dock 栏背景高清/模糊交替频闪。
+
+**验证结果**:
+- Windows 运行器（Run `49243855567`）：`npm test`、4 项隔离 Electron 冒烟测试、NSIS 打包与 `verify-windows-release.mjs`（校验 `app.asar` 1.3.1 及三个渲染入口）全部通过。
+- 会话内独立复核：Release `v1.3.1` 非草稿/非预发布，tag 指向 `aa14f42`；`releases/latest` 跳转指向 `v1.3.1`；完整下载公网资产核验 `LavaDesk-Setup-1.3.1.exe`（`323,669,566 bytes`，SHA-512 `ailTr9P6kzPWnN8cBORMsSm0ayndmG4vY4xL4rbbAhe72oMnw69sZ8nYQ43gPRMP+arZkIz0x0ACmeqRyXtn+Q==` 与 `latest.yml` 完全一致，SHA-256 `1A7109857B55163873650BDD3D8A93436132B868F8D8A0D8F1382D346BB023D1`）、`LavaDesk-Setup-1.3.1.exe.blockmap`（`339,831 bytes`）及 `latest.yml`（`345 bytes`）。
+- 未在 Windows 实机执行覆盖安装验收。
+
+**经验关联**: L07、L11。
+**提交意图**: `docs(release): record 1.3.1 remote delivery`
+
+---
+
 ## [2026-12-14] 升版 LavaDesk 1.3.1 紧急发布 Dock 背景闪烁修复
 
 **变更摘要**: 按用户要求先打包发布修复闪烁问题、同时重新调研 GitHub 高保真 Apple Liquid Glass 开源方案的指令，进一步加固毛玻璃双缓冲常驻不透明（`opacity: 1`）层级切换，升版至 `1.3.1` 并推送触发 Windows 云端打包发布。
