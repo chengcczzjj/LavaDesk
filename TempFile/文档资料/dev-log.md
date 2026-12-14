@@ -5,6 +5,23 @@
 
 历史归档：[2026-08](archive/dev-log-2026-08.md) · [2026-05](archive/dev-log-2026-05.md) · [2026-04](archive/dev-log-2026-04.md)。主页和归档不重复保存同一条事件。
 
+## [2026-12-14] 升版 LavaDesk 1.3.2 发布全组件 Apple Liquid Glass 光学管线
+
+**变更摘要**: 按用户“好推送发布”指令，将版本号递增至 `1.3.2` 并补充发布说明，准备推送包含多通道 WebGL2 Apple Liquid Glass 引擎及全组件无遮挡边缘适配的源码并触发 Windows 云端打包发布。
+
+**涉及模块**:
+- `package.json` / `package-lock.json` / `tests/release-contracts.test.mjs`: 版本号由 `1.3.1` 递增至 `1.3.2`，不覆盖已发布的 `v1.3.1` 资产。
+- `doc/发布说明/1.3.2.md`: 新增 1.3.2 发布说明（多通道分离高斯 FBO、斯涅尔向内液滴折射、7 波长色散、CIE LCH 对角镜面高光与全系桌面组件无遮挡适配）。
+
+**验证结果**:
+- `npm run check`、`npm run build:check`、`node --experimental-strip-types --test tests/release-contracts.test.mjs`、`node --test tests/agent-docs.test.mjs`、`git diff --check` 通过。
+- 远端推送、`Release Windows` `v1.3.2` 构建与公网资产哈希及 `latest.yml` 更新源校验待推送后执行独立复核。
+
+**经验关联**: L07、L11。
+**提交意图**: `chore(release): bump version to 1.3.2`
+
+---
+
 ## [2026-12-14] 全组件打通 Apple Liquid Glass 无遮挡边缘、球形水滴与材质交互
 
 **变更摘要**: 用户确认新版 Apple Liquid Glass 视觉效果后，全面审计并打通所有玻璃桌面组件（Dock、图标收纳袋、日历、股票、热搜新闻、系统监控、快捷工具、白噪音球形按钮与悬浮菜单）的液态玻璃光学边缘、精确子元素坐标对齐、深浅色卡片与透明度零重影交互。

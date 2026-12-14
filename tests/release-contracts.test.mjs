@@ -10,7 +10,7 @@ test('stable release metadata and updater publishing stay wired together', async
   const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const builderConfig = await readFile(new URL('../electron-builder.yml', import.meta.url), 'utf8')
 
-  assert.equal(packageJson.version, '1.3.1')
+  assert.equal(packageJson.version, '1.3.2')
   // productName decides the userData folder; the LingyueDesk data migration copies into it.
   assert.equal(packageJson.productName, 'LavaDesk')
   assert.ok(packageJson.dependencies['electron-updater'])
