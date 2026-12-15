@@ -1,5 +1,10 @@
 # LavaDesk
 
+[![LavaDesk 1.3.2 · 毛玻璃 Dock 与图标收纳 · 作者 Lava111](doc/media/lavadesk-preview.webp)](doc/media/lavadesk-zh.mp4?raw=true)
+
+**作者 / Created by Lava111**<br>
+[▶ 中文版（30 秒）](doc/media/lavadesk-zh.mp4?raw=true) · [▶ English (30s)](doc/media/lavadesk-en.mp4?raw=true)
+
 轻量高性能的 Windows 动态壁纸与桌面组件软件：支持视频/网页/静态壁纸、多显示器独立布局、经典毛玻璃与曲面光学折射液态玻璃桌面组件，以及桌面图标收纳袋与 Dock。原名灵月桌面（LingyueDesk），1.2.0 起改名 LavaDesk，与 [LavaTranslate](https://github.com/chengcczzjj/LavaTranslate)、[LavaNotes](https://github.com/chengcczzjj/LavaNotes) 同属 Lava 系列。
 
 ## 便签：LavaNotes
